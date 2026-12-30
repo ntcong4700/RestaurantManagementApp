@@ -59,3 +59,30 @@ func TestParametersFromEnv(t *testing.T) {
 		}
 	}
 }
+
+func TestVerify(t *testing.T) {
+	hasher, err := New(Parameters{MemoryKiB: 19 * 1024, Iterations: 2, Parallelism: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := hasher.Hash([]byte("long-enough-password"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := hasher.Verify(encoded, []byte("long-enough-password")); err != nil || !ok {
+		t.Fatal("matching password was rejected")
+	}
+	if ok, err := hasher.Verify(encoded, []byte("different-password")); err != nil || ok {
+		t.Fatal("wrong password was accepted")
+	}
+	for _, invalid := range []string{
+		"", "not-a-hash", strings.Replace(encoded, "v=19", "v=20", 1),
+		strings.Replace(encoded, "m=19456", "m=999999999", 1),
+		strings.Replace(encoded, "p=1", "p=0", 1),
+		strings.Replace(encoded, "t=2", "t=2garbage", 1), encoded + "!",
+	} {
+		if ok, err := hasher.Verify(invalid, []byte("long-enough-password")); err == nil || ok {
+			t.Fatal("malformed hash must fail without executing unbounded parameters")
+		}
+	}
+}

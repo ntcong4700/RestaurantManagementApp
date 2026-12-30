@@ -15,7 +15,9 @@ import (
 
 type requestIDKey struct{}
 
-func NewRouter(checkDatabase func(context.Context) error, logger *slog.Logger) http.Handler {
+type Option func(*chi.Mux)
+
+func NewRouter(checkDatabase func(context.Context) error, logger *slog.Logger, options ...Option) http.Handler {
 	r := chi.NewRouter()
 	r.Use(requestID)
 	r.Use(accessLog(logger))
@@ -39,6 +41,9 @@ func NewRouter(checkDatabase func(context.Context) error, logger *slog.Logger) h
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+	for _, option := range options {
+		option(r)
+	}
 	return r
 }
 

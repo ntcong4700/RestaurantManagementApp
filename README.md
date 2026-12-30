@@ -10,16 +10,17 @@ quy định POS/thuế tại Đức.
   request ID, health/readiness, graceful shutdown, Compose, test và CI.
 - [x] SQL migrations: CLI Goose, schema users/auth sessions/audit, lock và rollback tests.
 - [x] Bootstrap root qua CLI kín, Argon2id, transaction + audit và ports của use case.
-- [ ] Login/refresh/logout, staff management, RBAC và audit theo use case.
+- [x] Login/refresh/logout, identity, đổi password, token rotation/revocation, rate limit và audit.
+- [ ] Staff management, root-only RBAC và audit theo use case.
 - [ ] Menu + bàn + mở phiên.
 - [ ] Order, snapshot giá, hủy và đóng phiên.
 - [ ] Payment/split, idempotency và locking.
 - [ ] Refund và báo cáo theo Europe/Berlin.
 - [ ] E2E, image, backup/restore và chuẩn bị release.
 
-**Chỉ hai endpoint health được mở.** Code Gin/GORM cũ trong `cmd/config`,
+**Hiện mở health và auth API**, chưa mở API nghiệp vụ nhà hàng. Code Gin/GORM cũ trong `cmd/config`,
 `internal/{controller,models,router,service}` được giữ để đối chiếu, nhưng
-không được nối vào entrypoint mới vì chưa có xác thực và chưa đáp ứng plan.
+không được nối vào entrypoint mới vì chưa có phân quyền và chưa đáp ứng plan.
 Không dùng `backend/docker-compose.yml` cũ cho runtime mới.
 Server mới không tự tạo/sửa schema; chạy `make migrate-up` riêng trước khi dùng.
 
@@ -30,6 +31,7 @@ Xem [documentation/README.md](documentation/README.md):
 1. [Foundation runtime](documentation/01-foundation-runtime.md).
 2. [Database migrations](documentation/02-database-migrations.md).
 3. [Root bootstrap](documentation/03-root-bootstrap.md).
+4. [Auth sessions](documentation/04-auth-sessions.md).
 
 Tài liệu mô tả phần đã chạy/test được và giới hạn hiện tại, không đánh dấu schema
 là API đã hoàn thành.
@@ -78,7 +80,7 @@ server tạo. `SIGINT`/`SIGTERM` chờ request đang chạy tối đa 10 giây r
 | `HTTP_ADDR` | `:8080` | Địa chỉ HTTP; local nên đặt `127.0.0.1:8080` |
 | `LOG_LEVEL` | `INFO` | Mức slog, ví dụ DEBUG/INFO/WARN/ERROR |
 | `TEST_DATABASE_URL` | Không có | Database test riêng để bật integration test |
-| `ARGON2_MEMORY_KIB`, `ARGON2_ITERATIONS`, `ARGON2_PARALLELISM` | `65536`, `3`, `2` | Tham số hash password của admin CLI; xem phần 03 |
+| `ARGON2_MEMORY_KIB`, `ARGON2_ITERATIONS`, `ARGON2_PARALLELISM` | `65536`, `3`, `2` | Password adapter của admin CLI và server; xem phần 03/04 |
 
 Pool tối đa 10 kết nối; connect timeout 2 giây. HTTP giới hạn body 1 MiB,
 header 1 MiB, read header 5 giây, read 15 giây, write 30 giây, idle 60 giây.
@@ -96,7 +98,7 @@ make build
 ```
 
 Integration test chạy với PostgreSQL thật: migrations từ trống/nâng cấp/rollback,
-concurrent migrators, schema constraints, CLI và readiness. Local không có
+concurrent migrators, schema constraints, CLI, readiness và auth/session lifecycle. Local không có
 `TEST_DATABASE_URL` sẽ skip DB tests; CI
 luôn cấp PostgreSQL service riêng và chạy test với race detector:
 
@@ -134,7 +136,23 @@ go run ./cmd/admin bootstrap-root --username owner
 Nhập password kín hai lần, không đưa password vào command hoặc file. Chạy lại
 không ghi đè root đã có. Chi tiết cấu hình/test/giới hạn:
 [documentation/03-root-bootstrap.md](documentation/03-root-bootstrap.md).
-Đây chưa phải API đăng nhập; chưa có login/refresh hoặc quản lý staff.
+Sau bootstrap có thể login qua auth API. Chưa có API quản lý staff.
+
+## Auth API
+
+`POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`,
+`GET /api/v1/auth/me`, `POST /api/v1/auth/logout`,
+`POST /api/v1/auth/change-password`.
+
+Access opaque token tối đa 15 phút; refresh/session hết hạn tuyệt đối sau 7 ngày.
+Refresh thay cả pair, logout thu hồi phiên, đổi mật khẩu thu hồi mọi phiên user.
+DB chỉ lưu token digests; server kiểm tra trạng thái DB mỗi request xác thực.
+Auth JSON body tối đa 8 KiB và có rate limit IP/account.
+Xem payload, hướng dẫn client, giới hạn và test ở
+[documentation/04-auth-sessions.md](documentation/04-auth-sessions.md).
+
+**Nâng cấp:** migration 3 thu hồi phiên từ schema cũ; người dùng phải login lại.
+Chạy migrations riêng trước khi dùng binary mới, không tự rollback production.
 
 ## Quy trình Git
 

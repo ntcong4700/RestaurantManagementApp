@@ -8,7 +8,12 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"restaurant-management-app/internal/auth/adapters/password"
+	authpostgres "restaurant-management-app/internal/auth/adapters/postgres"
+	"restaurant-management-app/internal/auth/adapters/token"
+	"restaurant-management-app/internal/auth/application"
 	"restaurant-management-app/internal/platform/config"
 	"restaurant-management-app/internal/platform/httpserver"
 	"restaurant-management-app/internal/platform/postgres"
@@ -36,13 +41,25 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer pool.Close()
+	params, err := password.ParametersFromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+	hasher, err := password.New(params)
+	if err != nil {
+		return err
+	}
+	auth, err := application.NewService(authpostgres.NewStore(pool), hasher, token.Opaque{}, time.Now)
+	if err != nil {
+		return err
+	}
 	listener, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
 		return errors.New("could not listen on HTTP_ADDR")
 	}
 	server := httpserver.New(cfg.HTTPAddr, transport.NewRouter(func(ctx context.Context) error {
 		return postgres.CheckReady(ctx, pool)
-	}, logger))
+	}, logger, transport.WithAuth(auth)))
 	server.ErrorLog = slog.NewLogLogger(logger.Handler(), slog.LevelError)
 	logger.Info("server starting", "address", listener.Addr().String())
 	if err := httpserver.Serve(ctx, server, listener); err != nil {

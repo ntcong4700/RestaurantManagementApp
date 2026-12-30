@@ -7,8 +7,8 @@ trên terminal. Mật khẩu được hash bằng Argon2id trước khi đi qua 
 User và audit event được commit trong cùng transaction.
 
 Không có tài khoản/password mặc định. Không có API đăng ký công khai hoặc API
-tạo root. **Chưa triển khai login/refresh/logout, staff management hoặc RBAC**;
-bootstrap chỉ chuẩn bị tài khoản cho các phần đó.
+tạo root. Login/refresh/logout đã được bổ sung ở [phần 04](04-auth-sessions.md);
+staff management và RBAC nghiệp vụ chưa triển khai.
 
 ## Cách chạy
 
@@ -117,6 +117,7 @@ database local/production của người dùng.
 
 ## Giới hạn và bước tiếp theo
 
-Chưa có endpoint đăng nhập, kiểm tra password hash, access/refresh token, logout,
-reset password, rate limit hoặc quản lý staff. Không mở lại các API Gin/GORM cũ.
+Login, password verification, access/refresh token, logout và rate limit đã có
+ở phần 04. Chưa có reset password do root hoặc quản lý staff.
+Không mở lại các API Gin/GORM cũ.
 Việc tạo root không đồng nghĩa hệ thống đã dùng để bán hàng hoặc release được.

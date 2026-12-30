@@ -6,7 +6,8 @@ Khởi tạo entrypoint backend mới theo `net/http` + chi, PostgreSQL/pgx, env
 config, JSON structured logging, request ID, health endpoints và graceful shutdown.
 Có Docker Compose cho DB local, Makefile, OpenAPI và GitHub Actions.
 
-Không có frontend hoặc API nghiệp vụ được mở. Code Gin/GORM cũ được giữ nguyên
+Chưa có frontend hoặc API nghiệp vụ nhà hàng; auth API đã bổ sung ở
+[phần 04](04-auth-sessions.md). Code Gin/GORM cũ được giữ nguyên
 để đối chiếu, không nối vào server mới. Việc chuyển dữ liệu từ schema cũ chưa
 được hỗ trợ; dùng database mới cho luồng mới.
 
@@ -20,7 +21,7 @@ Không có frontend hoặc API nghiệp vụ được mở. Code Gin/GORM cũ đ
 | `backend/internal/platform/postgres/` | Connection pool và schema readiness |
 | `backend/internal/platform/httpserver/` | HTTP timeout và shutdown |
 | `backend/internal/transport/http/` | Router, middleware và JSON response |
-| `backend/api/openapi.yaml` | Hợp đồng hai health endpoints |
+| `backend/api/openapi.yaml` | Hợp đồng health và auth endpoints |
 | `compose.yaml` | PostgreSQL 17 local, loopback port và named volume |
 | `.github/workflows/backend.yml` | Build, vet, format, race/integration tests |
 
@@ -34,6 +35,7 @@ Go `1.27.5` được pin trong `go.mod` và CI.
 | `HTTP_ADDR` | `:8080` | Host:port; local nên đặt `127.0.0.1:8080` |
 | `LOG_LEVEL` | `INFO` | Mức slog, ví dụ DEBUG/INFO/WARN/ERROR |
 | `TEST_DATABASE_URL` | Không có | Database riêng cho integration tests |
+| `ARGON2_MEMORY_KIB`, `ARGON2_ITERATIONS`, `ARGON2_PARALLELISM` | `65536`, `3`, `2` | Password adapter trong admin CLI và server |
 
 Server chỉ đọc biến đã export, không tự đọc `.env`. Xem hướng dẫn chạy ở
 [README](../README.md). Production cần TLS/reverse proxy, secrets riêng và
@@ -88,6 +90,6 @@ và pool bị đóng. CI cấp PostgreSQL 17 riêng; local không có
 
 ## Giới hạn
 
-- Chưa có auth, rate limit đăng nhập, API bàn/menu/order/thanh toán/báo cáo.
+- Auth/rate limit đã có ở phần 04; chưa có staff management hoặc API bàn/menu/order/thanh toán/báo cáo.
 - Chưa build container image, tự deploy hoặc chứng minh tuân thủ POS/thuế Đức.
 - Health endpoints public không thay thế giám sát, backup/restore và phân quyền DB.
