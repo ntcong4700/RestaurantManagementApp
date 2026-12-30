@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Restaurant Management API
-  version: 0.6.0
+  version: 0.7.0
   description: |
-    Foundation, authentication, staff, menu and dining tables/session metadata API. Other business endpoints in plan.md are
+    Foundation, authentication, staff, menu, dining and order lifecycle API. Payment/refund/report endpoints in plan.md are
     not exposed yet. Tokens are opaque bearer secrets returned in JSON, never
     cookies. Refresh rotates both tokens and invalidates the previous pair;
     refresh expiry is absolute, not extended by rotation. Readiness checks
@@ -12,6 +12,153 @@ info:
 servers:
   - url: /api/v1
 paths:
+  /sessions/{id}/items:
+    post:
+      operationId: addOrderItem
+      summary: Root/staff add a line using exactly one menu number or item ID; server snapshots menu data
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [quantity]
+              oneOf:
+                - required: [menu_number]
+                - required: [menu_item_id]
+              properties:
+                menu_number:
+                  type: string
+                  pattern: "^[A-Za-z0-9]{1,12}$"
+                menu_item_id:
+                  type: string
+                  format: uuid
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 1000000
+      responses:
+        "201":
+          $ref: "#/components/responses/OrderItemResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DiningForbidden"
+        "404":
+          $ref: "#/components/responses/DiningNotFound"
+        "409":
+          $ref: "#/components/responses/OrderConflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /sessions/{id}/items/{itemId}/cancellations:
+    post:
+      operationId: cancelUnpaidOrderQuantity
+      summary: Root cancels only remaining unpaid quantity, preserving paid allocations and snapshots
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+        - in: path
+          name: itemId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [quantity, reason]
+              properties:
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 1000000
+                reason:
+                  type: string
+                  description: 1-500 Unicode code points after trimming; no internal control characters
+      responses:
+        "201":
+          description: Cancellation event and updated line, committed with audit
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cancellation, item]
+                properties:
+                  cancellation:
+                    $ref: "#/components/schemas/OrderCancellation"
+                  item:
+                    $ref: "#/components/schemas/OrderItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DiningForbidden"
+        "404":
+          $ref: "#/components/responses/DiningNotFound"
+        "409":
+          $ref: "#/components/responses/OrderConflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /sessions/{id}/close:
+    post:
+      operationId: closeSettledDiningSession
+      summary: Root/staff explicitly close only when no unpaid quantities remain
+      description: |
+        Empty/all-cancelled sessions may close. A free-price but unpaid unit still
+        blocks closing. No auto-close after cancellation/payment; repeated close
+        returns 409. Uses the same table/session/item lock order as settlement writers.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              maxProperties: 0
+      responses:
+        "200":
+          $ref: "#/components/responses/DiningSessionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DiningForbidden"
+        "404":
+          $ref: "#/components/responses/DiningNotFound"
+        "409":
+          $ref: "#/components/responses/OrderConflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /tables:
     get:
       operationId: listDiningTables
@@ -162,11 +309,11 @@ paths:
   /sessions/{id}:
     get:
       operationId: getDiningSession
-      summary: Root/staff read dining session metadata, including historical closed sessions
+      summary: Root/staff read session metadata, snapshot order lines and checked integer-cent totals
       description: |
         The table object reflects its current label/state, not a historical snapshot.
-        No order items, balances or payments exist in this phase.
-        Closing sessions will be added with order/payment invariants, not as an unconditional endpoint.
+        At most 1000 lines/session, ordered by created_at/id. Payments are reflected
+        through allocation totals, but payment/refund APIs are not implemented yet.
       security:
         - bearerAuth: []
       parameters:
@@ -843,6 +990,18 @@ components:
         type: string
         format: uuid
   responses:
+    OrderItemResult:
+      description: Server snapshot line with current cancelled/paid/remaining quantities
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/OrderItem"
+    OrderConflict:
+      description: Closed/fully-paid session, inactive menu/category, excessive cancellation, outstanding units, or 1000-line cap
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     TableResult:
       description: Current dining table; availability is derived, never client-supplied
       headers:
@@ -1063,6 +1222,86 @@ components:
                 type: string
                 enum: [ok]
   schemas:
+    OrderItem:
+      type: object
+      required: [id, session_id, menu_item_id, menu_number_snapshot, name_snapshot, unit_price_cents, currency, ordered_qty, cancelled_qty, paid_qty, remaining_qty, ordered_cents, remaining_cents, created_by, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        session_id:
+          type: string
+          format: uuid
+        menu_item_id:
+          type: string
+          format: uuid
+        menu_number_snapshot:
+          type: string
+        name_snapshot:
+          type: string
+        unit_price_cents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          enum: [EUR]
+        ordered_qty:
+          type: integer
+        cancelled_qty:
+          type: integer
+        paid_qty:
+          type: integer
+        remaining_qty:
+          type: integer
+        ordered_cents:
+          type: integer
+          format: int64
+        remaining_cents:
+          type: integer
+          format: int64
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    OrderCancellation:
+      type: object
+      required: [id, order_item_id, quantity, reason, cancelled_by, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_item_id:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+        reason:
+          type: string
+        cancelled_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    OrderTotals:
+      type: object
+      required: [ordered_qty, cancelled_qty, paid_qty, remaining_qty, ordered_cents, cancelled_cents, paid_cents, remaining_cents, currency, payment_status]
+      properties:
+        ordered_qty: {type: integer, format: int64}
+        cancelled_qty: {type: integer, format: int64}
+        paid_qty: {type: integer, format: int64}
+        remaining_qty: {type: integer, format: int64}
+        ordered_cents: {type: integer, format: int64}
+        cancelled_cents: {type: integer, format: int64}
+        paid_cents: {type: integer, format: int64}
+        remaining_cents: {type: integer, format: int64}
+        currency: {type: string, enum: [EUR]}
+        payment_status:
+          type: string
+          enum: [unpaid, partially_paid, paid]
+          description: Empty/all-cancelled with no paid units remains unpaid but can_close may be true
     TableNumber:
       type: string
       description: Label/number, 1-64 Unicode characters after trimming outer whitespace; no internal control characters
@@ -1089,7 +1328,7 @@ components:
           format: date-time
     DiningSession:
       type: object
-      required: [id, table, status, opened_by, opened_at, closed_at]
+      required: [id, table, status, opened_by, opened_at, closed_at, items, totals, can_close]
       properties:
         id:
           type: string
@@ -1109,6 +1348,15 @@ components:
           type: string
           format: date-time
           nullable: true
+        items:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/OrderItem"
+        totals:
+          $ref: "#/components/schemas/OrderTotals"
+        can_close:
+          type: boolean
     TablePage:
       type: object
       required: [items, total, limit, offset]

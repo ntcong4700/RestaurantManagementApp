@@ -22,6 +22,9 @@ type DiningUseCases interface {
 	ListTables(context.Context, string, domain.Filter) (domain.TablePage, error)
 	OpenSession(context.Context, string, string) (domain.Session, error)
 	GetSession(context.Context, string, string) (domain.Session, error)
+	AddItem(context.Context, string, string, domain.AddItemInput) (domain.OrderItem, error)
+	CancelItem(context.Context, string, string, string, domain.CancelInput) (domain.CancellationResult, error)
+	CloseSession(context.Context, string, string) (domain.Session, error)
 }
 
 func WithDining(dining DiningUseCases) Option {
@@ -32,6 +35,9 @@ func WithDining(dining DiningUseCases) Option {
 		r.With(h.guard(true)).Patch("/api/v1/tables/{id}", h.updateTable)
 		r.With(h.guard(false)).Post("/api/v1/tables/{id}/sessions", h.openSession)
 		r.With(h.guard(false)).Get("/api/v1/sessions/{id}", h.getSession)
+		r.With(h.guard(false)).Post("/api/v1/sessions/{id}/items", h.addItem)
+		r.With(h.guard(true)).Post("/api/v1/sessions/{id}/items/{itemId}/cancellations", h.cancelItem)
+		r.With(h.guard(false)).Post("/api/v1/sessions/{id}/close", h.closeSession)
 	}
 }
 
@@ -65,7 +71,7 @@ func diningError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, domain.ErrNotFound):
 		writeError(w, r, http.StatusNotFound, "not_found", "Dining resource not found")
 	case errors.Is(err, domain.ErrConflict):
-		writeError(w, r, http.StatusConflict, "conflict", "Duplicate table number or table unavailable")
+		writeError(w, r, http.StatusConflict, "conflict", "Operation conflicts with current dining state")
 	default:
 		writeError(w, r, http.StatusInternalServerError, "internal_error", "Internal server error")
 	}
@@ -75,13 +81,6 @@ func tableResponse(t domain.Table) map[string]any {
 	return map[string]any{
 		"id": t.ID, "number": t.Number, "active": t.Active, "status": t.Status,
 		"current_session_id": t.CurrentSessionID, "created_at": t.CreatedAt,
-	}
-}
-
-func diningSessionResponse(s domain.Session) map[string]any {
-	return map[string]any{
-		"id": s.ID, "table": tableResponse(s.Table), "status": s.Status,
-		"opened_by": s.OpenedBy, "opened_at": s.OpenedAt, "closed_at": s.ClosedAt,
 	}
 }
 
@@ -183,7 +182,7 @@ func (h *diningHandler) openSession(w http.ResponseWriter, r *http.Request) {
 		diningError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, diningSessionResponse(session))
+	writeDiningSession(w, r, http.StatusCreated, session)
 }
 
 func (h *diningHandler) getSession(w http.ResponseWriter, r *http.Request) {
@@ -192,5 +191,5 @@ func (h *diningHandler) getSession(w http.ResponseWriter, r *http.Request) {
 		diningError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, diningSessionResponse(session))
+	writeDiningSession(w, r, http.StatusOK, session)
 }

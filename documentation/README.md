@@ -12,6 +12,7 @@ tại, không phải danh sách tính năng dự kiến trong [`plan.md`](../pla
 | 05 — Staff management | [05-staff-management.md](05-staff-management.md) | Đã triển khai |
 | 06 — Menu management | [06-menu-management.md](06-menu-management.md) | Đã triển khai |
 | 07 — Dining tables/sessions | [07-dining-tables-sessions.md](07-dining-tables-sessions.md) | Đã triển khai |
+| 08 — Order lifecycle | [08-order-lifecycle.md](08-order-lifecycle.md) | Đã triển khai |
 
 Mỗi chức năng mới dùng branch riêng từ `dev`, có test và tài liệu tương ứng.
 Chỉ cập nhật mục “đã triển khai” sau khi kiểm thử phần đó. `main` chỉ nhận

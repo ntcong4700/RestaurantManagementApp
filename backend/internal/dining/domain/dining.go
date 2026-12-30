@@ -54,6 +54,8 @@ type Session struct {
 	OpenedBy string
 	OpenedAt time.Time
 	ClosedAt *time.Time
+	Items    []OrderItem
+	Totals   OrderTotals
 }
 
 type TablePatch struct {
