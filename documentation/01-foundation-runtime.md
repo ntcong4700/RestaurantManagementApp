@@ -15,6 +15,7 @@ Không có frontend hoặc API nghiệp vụ được mở. Code Gin/GORM cũ đ
 | Đường dẫn | Trách nhiệm |
 |---|---|
 | `backend/cmd/server/main.go` | Wiring config, DB pool, router và signal handling |
+| `backend/cmd/admin/main.go` | Bootstrap root qua terminal; xem phần 03 |
 | `backend/internal/platform/config/` | Đọc và validate environment |
 | `backend/internal/platform/postgres/` | Connection pool và schema readiness |
 | `backend/internal/platform/httpserver/` | HTTP timeout và shutdown |
