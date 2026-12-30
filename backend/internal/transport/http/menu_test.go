@@ -51,17 +51,17 @@ func TestMenuErrorsNeverExposeDatabaseDetails(t *testing.T) {
 
 func TestOptionalMenuFieldsRejectNullAndWrongTypes(t *testing.T) {
 	for _, raw := range []string{"null", `"true"`, "1", "{}"} {
-		if _, err := optionalMenuField[bool](json.RawMessage(raw)); err == nil {
+		if _, err := optionalJSONField[bool](json.RawMessage(raw)); err == nil {
 			t.Fatalf("invalid boolean patch accepted: %s", raw)
 		}
 	}
-	if value, err := optionalMenuField[bool](json.RawMessage("false")); err != nil || value == nil || *value {
+	if value, err := optionalJSONField[bool](json.RawMessage("false")); err != nil || value == nil || *value {
 		t.Fatal("explicit false must be preserved")
 	}
-	if value, err := optionalMenuField[int64](json.RawMessage("0")); err != nil || value == nil || *value != 0 {
+	if value, err := optionalJSONField[int64](json.RawMessage("0")); err != nil || value == nil || *value != 0 {
 		t.Fatal("explicit zero must be preserved")
 	}
-	if value, err := optionalMenuField[int64](nil); err != nil || value != nil {
+	if value, err := optionalJSONField[int64](nil); err != nil || value != nil {
 		t.Fatal("absent field must remain absent")
 	}
 }

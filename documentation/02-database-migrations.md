@@ -16,6 +16,8 @@ access digest/expiry và thu hồi phiên cũ khi nâng cấp. Auth API đã đ�
 trong phần đó; API quản lý staff dùng schema này ở [phần 05](05-staff-management.md).
 Migration `00004_menu.sql` ở [phần 06](06-menu-management.md) thêm danh mục/món,
 constraints và triggers giữ số/lịch sử; không thay đổi hoặc thu hồi phiên auth.
+Migration `00005_dining.sql` ở [phần 07](07-dining-tables-sessions.md) thêm bàn/
+phiên, bảo vệ một phiên mở/bàn và lịch sử; không đổi auth/menu.
 Không seed user, password mặc định hoặc root. Bootstrap root qua CLI kín được
 triển khai ở [phần 03](03-root-bootstrap.md); schema trước bootstrap có thể có **0 root**, nhưng không thể có
 hơn **1 root hoạt động**.
@@ -145,6 +147,6 @@ Local thiếu `TEST_DATABASE_URL` sẽ skip DB tests; CI luôn cấp biến này
 Bootstrap root và password adapter Argon2id đã được bổ sung ở
 [phần 03](03-root-bootstrap.md), token lifecycle ở [phần 04](04-auth-sessions.md).
 Staff management và root-only RBAC đã có ở [phần 05](05-staff-management.md).
-Menu/danh mục đã có ở phần 06; tiếp theo là bàn và phiên phục vụ.
+Menu/danh mục đã có ở phần 06, bàn/mở phiên ở phần 07; tiếp theo là order/close.
 Module/ports được tạo theo use case thật, không
 tạo thư mục rỗng hoặc interface không có người sử dụng.

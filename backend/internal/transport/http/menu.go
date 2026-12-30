@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -175,20 +174,6 @@ func (h *menuHandler) createCategory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, categoryResponse(category))
 }
 
-func optionalMenuField[T any](raw json.RawMessage) (*T, error) {
-	if len(raw) == 0 {
-		return nil, nil
-	}
-	if strings.TrimSpace(string(raw)) == "null" {
-		return nil, domain.ErrInvalidInput
-	}
-	var value T
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return nil, domain.ErrInvalidInput
-	}
-	return &value, nil
-}
-
 func (h *menuHandler) updateCategory(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name   json.RawMessage `json:"name"`
@@ -197,8 +182,8 @@ func (h *menuHandler) updateCategory(w http.ResponseWriter, r *http.Request) {
 	if !decodeAuth(w, r, &body) {
 		return
 	}
-	name, err1 := optionalMenuField[string](body.Name)
-	active, err2 := optionalMenuField[bool](body.Active)
+	name, err1 := optionalJSONField[string](body.Name)
+	active, err2 := optionalJSONField[bool](body.Active)
 	if err1 != nil || err2 != nil {
 		menuError(w, r, domain.ErrInvalidInput)
 		return
@@ -245,10 +230,10 @@ func (h *menuHandler) updateItem(w http.ResponseWriter, r *http.Request) {
 	if !decodeAuth(w, r, &body) {
 		return
 	}
-	name, err1 := optionalMenuField[string](body.Name)
-	price, err2 := optionalMenuField[int64](body.PriceCents)
-	category, err3 := optionalMenuField[string](body.CategoryID)
-	active, err4 := optionalMenuField[bool](body.Active)
+	name, err1 := optionalJSONField[string](body.Name)
+	price, err2 := optionalJSONField[int64](body.PriceCents)
+	category, err3 := optionalJSONField[string](body.CategoryID)
+	active, err4 := optionalJSONField[bool](body.Active)
 	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
 		menuError(w, r, domain.ErrInvalidInput)
 		return

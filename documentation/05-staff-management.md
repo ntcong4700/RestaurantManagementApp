@@ -11,7 +11,7 @@ sử session/audit. Root và staff đều tiếp tục dùng auth API ở
 [phần 04](04-auth-sessions.md).
 
 Staff không cần migration riêng: dùng các bảng của schema versions `[1, 2, 3]`.
-Binary hiện tại có thêm migration 4 cho menu ở phần 06. Không sửa migration cũ
+Binary hiện tại có thêm migrations 4–5 cho menu/dining ở phần 06/07. Không sửa migration cũ
 hoặc tự reset database khi khởi động.
 
 ## Cách chạy
@@ -204,7 +204,7 @@ password/token test. CI chạy Go tests; binary/PTY smoke là kiểm tra local b
 ## Giới hạn và phần tiếp theo
 
 Chưa có UI onboarding/secure password delivery, MFA, reset root khi quên password,
-audit viewer/retention, API bàn/order/payment/refund/report hoặc deploy POS.
+audit viewer/retention, API order/close/payment/refund/report hoặc deploy POS.
 Không tự tạo staff thật trong database của người dùng; test chỉ dùng DB/schema
-test riêng. Menu/danh mục đã có ở phần 06; tiếp theo là bàn/phiên theo plan,
-mỗi phần branch riêng.
+test riêng. Menu/danh mục có ở phần 06, bàn/mở phiên ở phần 07; tiếp theo là
+order/close theo plan, mỗi phần branch riêng.

@@ -219,6 +219,54 @@ func TestMenuMigrationPreservesExistingAuthData(t *testing.T) {
 	}
 }
 
+func TestDiningMigrationPreservesMenuAndAuth(t *testing.T) {
+	pool, dsn := testutil.Postgres(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	runner, err := New(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runner.Close()
+	if _, err := runner.provider.UpTo(ctx, 4); err != nil {
+		t.Fatal(err)
+	}
+	userID, sessionID, categoryID, itemID := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	if _, err := pool.Exec(ctx, "INSERT INTO users (id,username,password_hash,role) VALUES ($1,'upgrade_staff','existing-hash','staff')", userID); err != nil {
+		t.Fatal(err)
+	}
+	digest := []byte(strings.Repeat("a", 32))
+	if _, err := pool.Exec(ctx, `INSERT INTO auth_sessions
+		(id,user_id,refresh_token_hash,access_token_hash,expires_at,access_expires_at)
+		VALUES ($1,$2,$3,$3,now()+interval '1 day',now()+interval '15 minutes')`, sessionID, userID, digest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO menu_categories (id,name) VALUES ($1,'Food')", categoryID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO menu_items (id,category_id,menu_number,name,price_cents) VALUES ($1,$2,'01','Existing item',1299)", itemID, categoryID); err != nil {
+		t.Fatal(err)
+	}
+	check := func() {
+		t.Helper()
+		var count int
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM auth_sessions WHERE id=$1 AND revoked_at IS NULL", sessionID).Scan(&count); err != nil || count != 1 {
+			t.Fatal("dining migration changed auth sessions")
+		}
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM menu_items WHERE id=$1 AND menu_number='01' AND price_cents=1299", itemID).Scan(&count); err != nil || count != 1 {
+			t.Fatal("dining migration changed existing menu data")
+		}
+	}
+	if _, err := runner.provider.UpTo(ctx, 5); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	if err := runner.Down(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check()
+}
+
 func TestFailedMigrationRollsBack(t *testing.T) {
 	pool, dsn := testutil.Postgres(t)
 	files := fstest.MapFS{}
