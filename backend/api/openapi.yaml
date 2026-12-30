@@ -1,10 +1,11 @@
 openapi: 3.0.3
 info:
   title: Restaurant Management API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Foundation runtime only. Business endpoints in plan.md are not implemented
-    or exposed yet. Readiness currently checks connectivity, not schema version.
+    or exposed yet. Readiness verifies connectivity and the exact migration
+    history shipped with this binary; it does not apply schema changes.
 servers:
   - url: /api/v1
 paths:
@@ -19,13 +20,13 @@ paths:
   /health/ready:
     get:
       operationId: getReadiness
-      summary: Check PostgreSQL connectivity with a two-second deadline
+      summary: Check PostgreSQL connectivity and schema with a two-second deadline
       security: []
       responses:
         "200":
           $ref: "#/components/responses/Healthy"
         "503":
-          description: Database unavailable
+          description: Database unavailable or migration history incompatible
           headers:
             X-Request-ID:
               $ref: "#/components/headers/RequestID"
