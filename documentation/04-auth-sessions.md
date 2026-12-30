@@ -22,7 +22,7 @@ Migration mới `00003_access_tokens.sql` thêm digest/expiry cho access token.
 Các phiên từ schema trước version 3 bị thu hồi khi nâng cấp và phải login lại.
 Rollback version 3 không tự khôi phục những phiên đó. Không sửa hai migration
 đã apply trước đây. Phần auth dùng schema đến version 3; binary hiện tại còn
-yêu cầu version 4 cho menu, xem [phần 06](06-menu-management.md).
+yêu cầu versions 4–5 cho menu và dining, xem phần 06/07.
 
 Không cần JWT signing secret: đây là **opaque token**, không phải JWT.
 Không đưa password/token thật vào URL, shell history, tài liệu, log hoặc ticket.
@@ -107,7 +107,7 @@ mọi phiên khi disable/reset và không phục hồi token cũ khi mở lại 
 Không thao tác DB thủ công thay cho API nghiệp vụ.
 
 User có `must_change_password=true` vẫn dùng được các auth endpoints để đổi
-mật khẩu/logout. Staff management và menu đã kiểm tra role/flag ở HTTP, use case
+mật khẩu/logout. Staff management, menu và dining đã kiểm tra role/flag ở HTTP, use case
 và store; các module tiếp theo cũng phải kiểm tra flag tại authorization/use case.
 
 ## Rate limit và giới hạn tài nguyên
@@ -190,5 +190,5 @@ tests; smoke binary/PTY là kiểm tra local bổ sung.
 
 Staff create/list/status/reset và root-only RBAC đã có ở phần 05. Chưa có retention/
 cleanup phiên/audit, MFA, client UI hoặc TLS termination. Menu đã có ở phần 06;
-các API bàn/order/payment/report chưa triển khai.
+bàn/mở phiên đã có ở phần 07; order/close/payment/report chưa triển khai.
 Không coi phần auth này là chứng nhận production security hoặc release toàn MVP.

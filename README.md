@@ -13,13 +13,14 @@ quy định POS/thuế tại Đức.
 - [x] Login/refresh/logout, identity, đổi password, token rotation/revocation, rate limit và audit.
 - [x] Staff management root-only: create/list/status/reset, thu hồi phiên và audit.
 - [x] Menu/danh mục, số món cố định, giá integer cents, search theo số/tên và phân quyền.
-- [ ] Bàn + mở phiên.
+- [x] Bàn + mở phiên, availability suy ra, một phiên mở/bàn và metadata phiên.
 - [ ] Order, snapshot giá, hủy và đóng phiên.
 - [ ] Payment/split, idempotency và locking.
 - [ ] Refund và báo cáo theo Europe/Berlin.
 - [ ] E2E, image, backup/restore và chuẩn bị release.
 
-**Hiện mở health, auth, staff management và menu API**; chưa có bàn/order/payment. Code Gin/GORM cũ trong `cmd/config`,
+**Hiện mở health, auth, staff, menu và bàn/mở phiên API**; chưa có order/payment
+hoặc API đóng phiên. Code Gin/GORM cũ trong `cmd/config`,
 `internal/{controller,models,router,service}` được giữ để đối chiếu, nhưng
 không được nối vào entrypoint mới vì chưa có phân quyền và chưa đáp ứng plan.
 Không dùng `backend/docker-compose.yml` cũ cho runtime mới.
@@ -35,6 +36,7 @@ Xem [documentation/README.md](documentation/README.md):
 4. [Auth sessions](documentation/04-auth-sessions.md).
 5. [Staff management](documentation/05-staff-management.md).
 6. [Menu management](documentation/06-menu-management.md).
+7. [Dining tables/sessions](documentation/07-dining-tables-sessions.md).
 
 Tài liệu mô tả phần đã chạy/test được và giới hạn hiện tại, không đánh dấu schema
 là API đã hoàn thành.
@@ -102,7 +104,7 @@ make build
 
 Integration test chạy với PostgreSQL thật: migrations từ trống/nâng cấp/rollback,
 concurrent migrators, schema constraints, CLI, readiness, auth/session lifecycle,
-staff/RBAC và menu/search. Local không có
+staff/RBAC, menu/search và bàn/mở phiên đồng thời. Local không có
 `TEST_DATABASE_URL` sẽ skip DB tests; CI
 luôn cấp PostgreSQL service riêng và chạy test với race detector:
 
@@ -181,6 +183,17 @@ view `active=false/all` chỉ root. Xem request, search/pagination và giới h�
 
 **Nâng cấp:** chạy migration 4 trước binary mới. Version 4 không reset user hoặc
 thu hồi phiên auth; rollback version 4 sẽ xóa menu/danh mục.
+
+## Bàn và phiên phục vụ
+
+Root dùng `POST /api/v1/tables`, `PATCH /api/v1/tables/{id}` để quản trị bàn.
+Root/staff đã đổi password tạm dùng `GET /api/v1/tables`,
+`POST /api/v1/tables/{id}/sessions` với body `{}`, và `GET /api/v1/sessions/{id}`.
+Availability không nhập trực tiếp; DB bảo vệ tối đa một phiên mở/bàn.
+
+Chạy migration 5 trước binary mới; không reset auth/menu. Chưa có API đóng phiên
+hoặc công nợ: phần đó làm cùng order/payment invariants, không đóng vô điều kiện.
+Xem [documentation/07-dining-tables-sessions.md](documentation/07-dining-tables-sessions.md).
 
 ## Quy trình Git
 

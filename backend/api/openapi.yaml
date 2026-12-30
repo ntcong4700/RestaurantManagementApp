@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Restaurant Management API
-  version: 0.5.0
+  version: 0.6.0
   description: |
-    Foundation, authentication, staff and menu API. Other business endpoints in plan.md are
+    Foundation, authentication, staff, menu and dining tables/session metadata API. Other business endpoints in plan.md are
     not exposed yet. Tokens are opaque bearer secrets returned in JSON, never
     cookies. Refresh rotates both tokens and invalidates the previous pair;
     refresh expiry is absolute, not extended by rotation. Readiness checks
@@ -12,6 +12,178 @@ info:
 servers:
   - url: /api/v1
 paths:
+  /tables:
+    get:
+      operationId: listDiningTables
+      summary: Root/staff list tables with availability derived from open dining sessions
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/MenuActive"
+        - $ref: "#/components/parameters/MenuLimit"
+        - $ref: "#/components/parameters/MenuOffset"
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [available, occupied]
+      responses:
+        "200":
+          description: Table page, ordered by lower(number) with C collation, then id
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TablePage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DiningForbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: createDiningTable
+      summary: Root creates an active table; table numbers are case-insensitively unique even when inactive
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [number]
+              properties:
+                number:
+                  $ref: "#/components/schemas/TableNumber"
+      responses:
+        "201":
+          $ref: "#/components/responses/TableResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DiningForbidden"
+        "409":
+          $ref: "#/components/responses/DiningConflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /tables/{id}:
+    patch:
+      operationId: updateDiningTable
+      summary: Root renames or activates/deactivates an available table
+      description: Occupied tables cannot change number/active; unchanged patches are no-ops. No physical delete.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                number:
+                  $ref: "#/components/schemas/TableNumber"
+                active:
+                  type: boolean
+      responses:
+        "200":
+          $ref: "#/components/responses/TableResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DiningForbidden"
+        "404":
+          $ref: "#/components/responses/DiningNotFound"
+        "409":
+          $ref: "#/components/responses/DiningConflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /tables/{id}/sessions:
+    post:
+      operationId: openDiningSession
+      summary: Root/staff open one session on an active available table
+      description: |
+        Requires an empty JSON object. IDs, actor and timestamps are server-owned.
+        Concurrent attempts on the same table have exactly one success.
+        While that session remains open, retries return 409, not an idempotent success;
+        recover the session ID from the table page's current_session_id.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              maxProperties: 0
+      responses:
+        "201":
+          $ref: "#/components/responses/DiningSessionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DiningForbidden"
+        "404":
+          $ref: "#/components/responses/DiningNotFound"
+        "409":
+          $ref: "#/components/responses/DiningConflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /sessions/{id}:
+    get:
+      operationId: getDiningSession
+      summary: Root/staff read dining session metadata, including historical closed sessions
+      description: |
+        The table object reflects its current label/state, not a historical snapshot.
+        No order items, balances or payments exist in this phase.
+        Closing sessions will be added with order/payment invariants, not as an unconditional endpoint.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      responses:
+        "200":
+          $ref: "#/components/responses/DiningSessionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DiningForbidden"
+        "404":
+          $ref: "#/components/responses/DiningNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /menu/categories:
     get:
       operationId: listMenuCategories
@@ -631,7 +803,7 @@ components:
     MenuActive:
       in: query
       name: active
-      description: Defaults to true; false/all are root-only administrative views, including inactive categories
+      description: Defaults to true; false/all are root-only views of inactive/all resources
       schema:
         type: string
         enum: ["true", "false", all]
@@ -671,6 +843,51 @@ components:
         type: string
         format: uuid
   responses:
+    TableResult:
+      description: Current dining table; availability is derived, never client-supplied
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/DiningTable"
+    DiningSessionResult:
+      description: Dining session metadata; not an auth session or payment receipt
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/DiningSession"
+    DiningForbidden:
+      description: Root required for table administration/inactive views; any dining use requires completed password change
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    DiningNotFound:
+      description: Table or dining session does not exist
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    DiningConflict:
+      description: Duplicate table number, inactive/occupied table, or attempted occupied-table edit
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     CategoryResult:
       description: Current category
       headers:
@@ -846,6 +1063,66 @@ components:
                 type: string
                 enum: [ok]
   schemas:
+    TableNumber:
+      type: string
+      description: Label/number, 1-64 Unicode characters after trimming outer whitespace; no internal control characters
+    DiningTable:
+      type: object
+      required: [id, number, active, status, current_session_id, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        active:
+          type: boolean
+        status:
+          type: string
+          enum: [available, occupied]
+        current_session_id:
+          type: string
+          format: uuid
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    DiningSession:
+      type: object
+      required: [id, table, status, opened_by, opened_at, closed_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        table:
+          $ref: "#/components/schemas/DiningTable"
+        status:
+          type: string
+          enum: [open, closed]
+        opened_by:
+          type: string
+          format: uuid
+        opened_at:
+          type: string
+          format: date-time
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+    TablePage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiningTable"
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
     MenuName:
       type: string
       description: 1-120 Unicode characters after trimming outer whitespace; no internal control characters

@@ -6,13 +6,15 @@ Root tạo/sửa/ngừng bán danh mục và món; root/staff đã đổi passwo
 menu đang bán. Tìm theo số chính xác hoặc tên chứa chuỗi, có phân trang và thứ tự
 ổn định. Giá dùng integer EUR cents, không dùng float.
 
-Chưa có bàn, phiên phục vụ hoặc order. Search không phải cam kết món còn bán
+Bàn/mở phiên đã có ở [phần 07](07-dining-tables-sessions.md); chưa có order.
+Search không phải cam kết món còn bán
 khi client gọi order sau đó; use case order sẽ phải kiểm tra lại trong transaction.
 
 ## Chạy và nâng cấp
 
 Export environment như README, chạy `make migrate-up`, kiểm tra
-`make migrate-status` rồi `make run`. Binary mới yêu cầu schema `[1, 2, 3, 4]`.
+`make migrate-status` rồi `make run`. Phần menu dùng schema đến version 4;
+binary hiện tại còn yêu cầu version 5 cho dining ở phần 07.
 
 Migration `00004_menu.sql` tạo `menu_categories`, `menu_items`, các constraints,
 indexes và triggers giữ số món/lịch sử. Không sửa migration cũ, không seed menu
@@ -184,6 +186,6 @@ smoke là kiểm tra local bổ sung.
 
 ## Giới hạn và phần tiếp theo
 
-Chưa có order/snapshot giá, kiểm tra trạng thái món khi ghi order, bàn/phiên,
-thanh toán/refund/report, frontend hoặc release POS. Phần tiếp theo là bàn và
-mở phiên phục vụ; không mở lại API Gin/GORM legacy.
+Chưa có order/snapshot giá, kiểm tra trạng thái món khi ghi order, close,
+thanh toán/refund/report, frontend hoặc release POS. Bàn/mở phiên đã có ở phần 07;
+tiếp theo là order/close. Không mở lại API Gin/GORM legacy.

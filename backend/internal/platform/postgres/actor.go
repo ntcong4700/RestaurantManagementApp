@@ -12,8 +12,9 @@ import (
 )
 
 // AuthorizeActor locks user then session and revalidates a digest-only actor.
-// Shared locks let menu readers run concurrently. Mutations use exclusive locks,
-// consistent with auth/password/status changes. Call inside the operation's tx.
+// Shared locks permit concurrent operations that do not change auth/user rows;
+// exclusive locks serialize administrative work when required by the use case.
+// Both modes protect against auth/password/status changes until tx completion.
 func AuthorizeActor(ctx context.Context, tx pgx.Tx, actor auth.Actor, now time.Time, rootOnly, exclusive bool) error {
 	if len(actor.UserID) != 36 || uuid.Validate(actor.UserID) != nil ||
 		len(actor.SessionID) != 36 || uuid.Validate(actor.SessionID) != nil || len(actor.AccessHash) != 32 {
