@@ -96,9 +96,10 @@ func TestDiningTableAndSessionLifecycle(t *testing.T) {
 	if noOp.Status != "occupied" {
 		t.Fatal("unchanged patch must not free a table")
 	}
-	// No close endpoint exists until order/payment close invariants are implemented.
-	if res := staffRequest(t, f.handler, "POST", "/sessions/"+session.ID+"/close", root.AccessToken, map[string]any{}); res.Code != 404 {
-		t.Fatal("unexpected unconditional close endpoint")
+	// Order lifecycle now permits explicit closing of an empty session.
+	closed := decodeMenu[diningSessionDTO](t, staffRequest(t, f.handler, "POST", "/sessions/"+session.ID+"/close", root.AccessToken, map[string]any{}), 200)
+	if closed.Status != "closed" || closed.Table.Status != "available" {
+		t.Fatal("empty session close did not release its table")
 	}
 	for _, secret := range []string{root.AccessToken, staff.AccessToken, originalPassword, "password_hash"} {
 		if strings.Contains(f.logs.String(), secret) {

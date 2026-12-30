@@ -14,13 +14,13 @@ quy định POS/thuế tại Đức.
 - [x] Staff management root-only: create/list/status/reset, thu hồi phiên và audit.
 - [x] Menu/danh mục, số món cố định, giá integer cents, search theo số/tên và phân quyền.
 - [x] Bàn + mở phiên, availability suy ra, một phiên mở/bàn và metadata phiên.
-- [ ] Order, snapshot giá, hủy và đóng phiên.
+- [x] Order, snapshot giá, hủy phần chưa trả và đóng phiên có điều kiện.
 - [ ] Payment/split, idempotency và locking.
 - [ ] Refund và báo cáo theo Europe/Berlin.
 - [ ] E2E, image, backup/restore và chuẩn bị release.
 
-**Hiện mở health, auth, staff, menu và bàn/mở phiên API**; chưa có order/payment
-hoặc API đóng phiên. Code Gin/GORM cũ trong `cmd/config`,
+**Hiện mở health, auth, staff, menu, bàn/phiên và order/close API**; chưa có API
+payment/refund/report. Code Gin/GORM cũ trong `cmd/config`,
 `internal/{controller,models,router,service}` được giữ để đối chiếu, nhưng
 không được nối vào entrypoint mới vì chưa có phân quyền và chưa đáp ứng plan.
 Không dùng `backend/docker-compose.yml` cũ cho runtime mới.
@@ -37,6 +37,7 @@ Xem [documentation/README.md](documentation/README.md):
 5. [Staff management](documentation/05-staff-management.md).
 6. [Menu management](documentation/06-menu-management.md).
 7. [Dining tables/sessions](documentation/07-dining-tables-sessions.md).
+8. [Order lifecycle](documentation/08-order-lifecycle.md).
 
 Tài liệu mô tả phần đã chạy/test được và giới hạn hiện tại, không đánh dấu schema
 là API đã hoàn thành.
@@ -104,7 +105,7 @@ make build
 
 Integration test chạy với PostgreSQL thật: migrations từ trống/nâng cấp/rollback,
 concurrent migrators, schema constraints, CLI, readiness, auth/session lifecycle,
-staff/RBAC, menu/search và bàn/mở phiên đồng thời. Local không có
+staff/RBAC, menu/search, bàn/mở phiên đồng thời, order snapshot, hủy/đóng và ledger constraints. Local không có
 `TEST_DATABASE_URL` sẽ skip DB tests; CI
 luôn cấp PostgreSQL service riêng và chạy test với race detector:
 
@@ -191,9 +192,24 @@ Root/staff đã đổi password tạm dùng `GET /api/v1/tables`,
 `POST /api/v1/tables/{id}/sessions` với body `{}`, và `GET /api/v1/sessions/{id}`.
 Availability không nhập trực tiếp; DB bảo vệ tối đa một phiên mở/bàn.
 
-Chạy migration 5 trước binary mới; không reset auth/menu. Chưa có API đóng phiên
-hoặc công nợ: phần đó làm cùng order/payment invariants, không đóng vô điều kiện.
+Migration 5 thêm bàn/phiên; binary hiện tại yêu cầu migrations 1–6, không reset auth/menu.
 Xem [documentation/07-dining-tables-sessions.md](documentation/07-dining-tables-sessions.md).
+
+## Order và đóng phiên
+
+Root/staff dùng `POST /api/v1/sessions/{id}/items` với
+`{"menu_number":"12","quantity":2}` hoặc `{"menu_item_id":"<uuid>","quantity":2}`.
+Server kiểm tra lại menu và snapshot số/tên/giá EUR cents; không nhận giá client.
+`GET /api/v1/sessions/{id}` trả thêm `items`, `totals`, `can_close`.
+Root hủy phần chưa trả qua `POST /api/v1/sessions/{id}/items/{itemId}/cancellations`
+với `{"quantity":1,"reason":"Khách đổi món"}`.
+
+Root/staff gửi `{}` tới `POST /api/v1/sessions/{id}/close` khi không còn đơn vị
+chưa thanh toán/hủy, kể cả món giá 0. Không tự đóng; bàn được giải phóng sau commit.
+Migration 6 thêm order/cancellation và ledger nền để đọc paid quantities; **chưa có
+API thanh toán**. Hiện phiên có món chỉ đóng được sau khi hủy toàn bộ phần chưa trả;
+không chèn payment bằng SQL trên DB vận hành. Down 6 xóa order/ledger, cần backup/review.
+Chi tiết và giới hạn: [documentation/08-order-lifecycle.md](documentation/08-order-lifecycle.md).
 
 ## Quy trình Git
 

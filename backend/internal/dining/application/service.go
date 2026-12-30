@@ -22,6 +22,9 @@ type Store interface {
 	ListTables(context.Context, auth.Actor, domain.Filter, time.Time) (domain.TablePage, error)
 	OpenSession(context.Context, auth.Actor, string, time.Time) (domain.Session, error)
 	GetSession(context.Context, auth.Actor, string, time.Time) (domain.Session, error)
+	AddItem(context.Context, auth.Actor, string, domain.AddItemInput, time.Time) (domain.OrderItem, error)
+	CancelItem(context.Context, auth.Actor, string, string, domain.CancelInput, time.Time) (domain.CancellationResult, error)
+	CloseSession(context.Context, auth.Actor, string, time.Time) (domain.Session, error)
 }
 
 type Service struct {

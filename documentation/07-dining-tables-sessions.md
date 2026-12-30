@@ -6,15 +6,14 @@ Root tạo/sửa/vô hiệu hóa bàn. Root/staff đã đổi password tạm đ�
 bàn, mở phiên phục vụ và xem metadata phiên. Availability của bàn suy ra từ
 phiên đang mở; mỗi bàn có tối đa một phiên mở, được DB bảo vệ.
 
-**Chưa có order, số tiền còn lại, thanh toán hoặc API đóng phiên.** Không trả
-số dư giả `0` hoặc thêm lệnh close vô điều kiện. Phần tiếp theo sẽ tích hợp
-đóng phiên với điều kiện món đã thanh toán/hủy và không còn payment đang xử lý.
+Order, số tiền còn lại và đóng phiên có điều kiện đã bổ sung ở
+[phần 08](08-order-lifecycle.md). Chưa có API thanh toán.
 Không dùng bản hiện tại để vận hành bán hàng thật.
 
 ## Chạy và nâng cấp
 
 Export environment như README, chạy `make migrate-up`, kiểm tra status rồi
-`make run`. Binary hiện tại yêu cầu schema versions `[1, 2, 3, 4, 5]`.
+`make run`. Binary hiện tại yêu cầu schema versions `[1, 2, 3, 4, 5, 6]`.
 
 Migration `00005_dining.sql` thêm `restaurant_tables`, `dining_sessions`, indexes
 và triggers giữ invariant/lịch sử. Không reset user, revoke auth sessions hoặc
@@ -34,7 +33,7 @@ Prefix `/api/v1`; bearer access token bắt buộc. Hợp đồng:
 | PATCH | `/tables/{id}` | root | `200`, bàn hiện tại |
 | GET | `/tables` | root/staff | `200`, page kèm availability |
 | POST | `/tables/{id}/sessions` | root/staff | `201`, phiên mới |
-| GET | `/sessions/{id}` | root/staff | `200`, metadata phiên |
+| GET | `/sessions/{id}` | root/staff | `200`, metadata + order/totals (phần 08) |
 
 Mọi dining use case yêu cầu hoàn thành forced password change. Body JSON tối
 đa 8 KiB, `Content-Type: application/json`, từ chối field lạ/null sai kiểu.
@@ -106,8 +105,8 @@ current_session_id rồi `GET /sessions/{id}`, không tạo/xóa dữ liệu đ�
 ### Metadata và lịch sử phiên
 
 Response gồm `id`, `table` (table object), `status`, `opened_by`, `opened_at`,
-`closed_at`. Đây là **dining session**, không phải phiên auth. Không có token,
-password, order items, balance hay receipt trong payload này.
+`closed_at`. Phần 08 bổ sung `items`, `totals`, `can_close`. Đây là **dining
+session**, không phải phiên auth. Không có token, password hay receipt trong payload.
 
 Root/staff có quyền đọc metadata phiên theo UUID, kể cả phiên lịch sử đã closed
 hoặc bàn hiện inactive. `table` phản ánh label/occupancy hiện tại, **không phải
@@ -116,7 +115,7 @@ current_session_id khác. opened_by là ID user ổn định, không xóa khi st
 
 Logout, password reset hoặc khóa tài khoản **không đóng dining session**; nhân
 viên khác/root tiếp tục phục vụ. Không có thao tác chuyển bàn/reopen phiên cũ.
-Khi có close hợp lệ ở giai đoạn sau, phiên mới sẽ có UUID mới; closed session
+Sau close hợp lệ (phần 08), phiên mới sẽ có UUID mới; closed session
 không thể bị reopen/retime hoặc đổi table/opener ở DB.
 
 ## Transactions, concurrency và bảo vệ DB
@@ -142,8 +141,8 @@ Database có:
   retime phiên closed, và DELETE thường trên bàn/phiên.
 
 Trigger không thay thế quyền DB và không ngăn DBA có DDL/superuser bypass.
-DB chưa có invariant tài chính cho close vì order/payment chưa được triển khai.
-Không hướng dẫn đóng phiên bằng SQL trên database vận hành để bỏ qua bước đó.
+Migration 6 bổ sung invariant số lượng cho close cùng ledger nền (phần 08).
+Không đóng phiên bằng SQL trên database vận hành để bỏ qua API/audit.
 
 Audit cùng transaction:
 `dining.table_created`, `dining.table_updated`, `dining.session_opened`.
@@ -196,6 +195,5 @@ CI chạy Go tests; binary/PTY smoke là kiểm tra local bổ sung.
 
 ## Phần tiếp theo
 
-Thêm món theo menu number/ID, snapshot giá/tên, tính số còn lại, hủy chưa trả và
-đóng phiên có kiểm tra invariant; sau đó split/payment, refund và report theo plan.
+Order/close đã có ở phần 08; tiếp theo là split/payment, refund và report theo plan.
 Chưa có frontend hoặc bản release dùng để bán hàng.

@@ -82,3 +82,26 @@ func TestCreateNormalizesTableLabel(t *testing.T) {
 		t.Fatal("table label was not normalized before persistence")
 	}
 }
+
+func TestOrderGuardsBeforeInputValidation(t *testing.T) {
+	ctx := context.Background()
+	for _, a := range []fakeAuth{{err: auth.ErrUnauthorized}, {role: "root", mustChange: true}} {
+		service := NewService(a, token.Opaque{}, &fakeStore{}, time.Now)
+		want := auth.ErrUnauthorized
+		if a.mustChange {
+			want = auth.ErrPasswordChangeRequired
+		}
+		_, addErr := service.AddItem(ctx, "", "bad", domain.AddItemInput{})
+		_, cancelErr := service.CancelItem(ctx, "", "bad", "bad", domain.CancelInput{})
+		_, closeErr := service.CloseSession(ctx, "", "bad")
+		for _, err := range []error{addErr, cancelErr, closeErr} {
+			if !errors.Is(err, want) {
+				t.Fatalf("expected %v, got %v", want, err)
+			}
+		}
+	}
+	service := NewService(fakeAuth{role: "staff"}, token.Opaque{}, &fakeStore{}, time.Now)
+	if _, err := service.CancelItem(ctx, "", "bad", "bad", domain.CancelInput{}); !errors.Is(err, auth.ErrForbidden) {
+		t.Fatal("staff cancellation must fail before validation")
+	}
+}

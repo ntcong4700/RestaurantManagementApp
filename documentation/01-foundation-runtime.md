@@ -6,14 +6,14 @@ Khởi tạo entrypoint backend mới theo `net/http` + chi, PostgreSQL/pgx, env
 config, JSON structured logging, request ID, health endpoints và graceful shutdown.
 Có Docker Compose cho DB local, Makefile, OpenAPI và GitHub Actions.
 
-Chưa có frontend hoặc API order/payment; auth, staff và menu API đã bổ sung ở
+Chưa có frontend hoặc API payment; auth, staff và menu API đã bổ sung ở
 [phần 04](04-auth-sessions.md), [phần 05](05-staff-management.md) và
 [phần 06](06-menu-management.md). Code Gin/GORM cũ được giữ nguyên
 để đối chiếu, không nối vào server mới. Việc chuyển dữ liệu từ schema cũ chưa
 được hỗ trợ; dùng database mới cho luồng mới.
 
 Bàn/mở phiên và metadata đã có ở [phần 07](07-dining-tables-sessions.md);
-chưa có API đóng phiên hoặc số tiền còn lại.
+order, đóng phiên và số tiền còn lại đã có ở [phần 08](08-order-lifecycle.md).
 
 ## File chính
 
@@ -94,6 +94,6 @@ và pool bị đóng. CI cấp PostgreSQL 17 riêng; local không có
 
 ## Giới hạn
 
-- Auth/staff/menu/dining đã có ở phần 04–07; chưa có order/close/thanh toán/báo cáo.
+- Auth/staff/menu/dining/order/close đã có ở phần 04–08; chưa có thanh toán/báo cáo.
 - Chưa build container image, tự deploy hoặc chứng minh tuân thủ POS/thuế Đức.
 - Health endpoints public không thay thế giám sát, backup/restore và phân quyền DB.
