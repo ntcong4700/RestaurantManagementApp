@@ -1,5 +1,5 @@
 // Package postgres provides database connections. Schema changes are never
-// performed on server startup; migrations will be managed separately.
+// performed on server startup; cmd/migrate manages migrations separately.
 package postgres
 
 import (

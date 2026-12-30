@@ -8,7 +8,8 @@ quy định POS/thuế tại Đức.
 
 - [x] Runtime nền tảng: environment config, chi/net/http, pgx pool, JSON slog,
   request ID, health/readiness, graceful shutdown, Compose, test và CI.
-- [ ] SQL migrations và khung module/ports theo từng use case.
+- [x] SQL migrations: CLI Goose, schema users/auth sessions/audit, lock và rollback tests.
+- [ ] Khung module/ports theo use case thật (bắt đầu với auth).
 - [ ] Auth + staff, bootstrap root, RBAC và audit.
 - [ ] Menu + bàn + mở phiên.
 - [ ] Order, snapshot giá, hủy và đóng phiên.
@@ -20,7 +21,17 @@ quy định POS/thuế tại Đức.
 `internal/{controller,models,router,service}` được giữ để đối chiếu, nhưng
 không được nối vào entrypoint mới vì chưa có xác thực và chưa đáp ứng plan.
 Không dùng `backend/docker-compose.yml` cũ cho runtime mới.
-Server mới không tự tạo/sửa schema; chưa triển khai migration.
+Server mới không tự tạo/sửa schema; chạy `make migrate-up` riêng trước khi dùng.
+
+## Documentation theo từng phần
+
+Xem [documentation/README.md](documentation/README.md):
+
+1. [Foundation runtime](documentation/01-foundation-runtime.md).
+2. [Database migrations](documentation/02-database-migrations.md).
+
+Tài liệu mô tả phần đã chạy/test được và giới hạn hiện tại, không đánh dấu schema
+là API đã hoàn thành.
 
 ## Yêu cầu
 
@@ -39,6 +50,7 @@ make db-up
 set -a
 . backend/.env
 set +a
+make migrate-up
 make run
 ```
 
@@ -52,9 +64,9 @@ curl -i http://127.0.0.1:8080/api/v1/health/live
 curl -i http://127.0.0.1:8080/api/v1/health/ready
 ```
 
-`live` trả `200` kể cả khi DB mất kết nối. `ready` ping DB tối đa 2 giây,
-trả `200` hoặc `503` với lỗi chung, không lộ credentials. Hiện readiness chỉ
-kiểm tra kết nối, chưa kiểm tra schema. Mọi response có `X-Request-ID` do
+`live` trả `200` kể cả khi DB mất kết nối. `ready` kiểm tra DB và migration history
+tối đa 2 giây, trả `200` hoặc `503` với lỗi chung, không lộ credentials. DB chưa
+migrate, thiếu version hoặc schema tương lai đều chưa ready. Mọi response có `X-Request-ID` do
 server tạo. `SIGINT`/`SIGTERM` chờ request đang chạy tối đa 10 giây rồi đóng pool.
 
 ### Cấu hình
@@ -81,8 +93,9 @@ make test-race
 make build
 ```
 
-Integration test chạy với PostgreSQL thật, kiểm tra readiness khi kết nối tốt
-và khi pool đã đóng. Local không có `TEST_DATABASE_URL` sẽ skip test này; CI
+Integration test chạy với PostgreSQL thật: migrations từ trống/nâng cấp/rollback,
+concurrent migrators, schema constraints, CLI và readiness. Local không có
+`TEST_DATABASE_URL` sẽ skip DB tests; CI
 luôn cấp PostgreSQL service riêng và chạy test với race detector:
 
 ```sh
@@ -94,6 +107,18 @@ make test-integration
 API hiện tại: [`backend/api/openapi.yaml`](backend/api/openapi.yaml).
 Các API nghiệp vụ sẽ được bổ sung hợp đồng trước khi implement từng chức năng.
 `make db-down` dừng PostgreSQL nhưng giữ named volume.
+
+## Migrations
+
+```sh
+make migrate-status
+make migrate-up
+```
+
+SQL trong `backend/migrations/` được embed vào binary `cmd/migrate`.
+Không sửa migration đã apply; thêm version mới. Chưa tạo root mặc định.
+Rollback có thể mất dữ liệu, cần backup và xác nhận riêng; xem
+[tài liệu migrations](documentation/02-database-migrations.md).
 
 ## Quy trình Git
 

@@ -40,7 +40,9 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return errors.New("could not listen on HTTP_ADDR")
 	}
-	server := httpserver.New(cfg.HTTPAddr, transport.NewRouter(pool.Ping, logger))
+	server := httpserver.New(cfg.HTTPAddr, transport.NewRouter(func(ctx context.Context) error {
+		return postgres.CheckReady(ctx, pool)
+	}, logger))
 	server.ErrorLog = slog.NewLogLogger(logger.Handler(), slog.LevelError)
 	logger.Info("server starting", "address", listener.Addr().String())
 	if err := httpserver.Serve(ctx, server, listener); err != nil {

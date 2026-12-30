@@ -1,0 +1,21 @@
+# Documentation
+
+Tài liệu theo từng phần đã triển khai thành công. Đây là trạng thái code hiện
+tại, không phải danh sách tính năng dự kiến trong [`plan.md`](../plan.md).
+
+| Phần | Tài liệu | Trạng thái |
+|---|---|---|
+| 01 — Foundation runtime | [01-foundation-runtime.md](01-foundation-runtime.md) | Đã triển khai |
+| 02 — Database migrations | [02-database-migrations.md](02-database-migrations.md) | Đã triển khai |
+
+Mỗi chức năng mới dùng branch riêng từ `dev`, có test và tài liệu tương ứng.
+Chỉ cập nhật mục “đã triển khai” sau khi kiểm thử phần đó. `main` chỉ nhận
+release khi người dùng duyệt; không tự merge `dev` vào `main`.
+
+## Quy ước cập nhật
+
+- Tên file: `<số-thứ-tự>-<tên-phần>.md`.
+- Ghi rõ phạm vi, file chính, cách chạy, cấu hình, kiểm thử và giới hạn.
+- Nếu phần mới thay đổi hành vi phần cũ, cập nhật cả hai tài liệu và README.
+- Không đưa secrets, token, password thật hoặc dữ liệu khách hàng vào tài liệu.
+- Không coi việc tạo bảng là đã hoàn thành API/use case của module đó.
