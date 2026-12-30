@@ -8,8 +8,9 @@ User và audit event được commit trong cùng transaction.
 
 Không có tài khoản/password mặc định. Không có API đăng ký công khai hoặc API
 tạo root. Login/refresh/logout đã được bổ sung ở [phần 04](04-auth-sessions.md);
-staff management root-only đã có ở [phần 05](05-staff-management.md), còn RBAC
-cho các module nhà hàng sẽ được triển khai theo use case.
+staff management root-only đã có ở [phần 05](05-staff-management.md), menu ở
+[phần 06](06-menu-management.md). RBAC các module tiếp theo sẽ được triển khai
+theo use case.
 
 ## Cách chạy
 

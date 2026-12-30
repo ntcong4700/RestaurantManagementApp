@@ -4,11 +4,13 @@ import (
 	"errors"
 	"regexp"
 	"time"
+
+	auth "restaurant-management-app/internal/auth/domain"
 )
 
 var (
-	ErrForbidden              = errors.New("root permission required; root/self targets cannot be managed")
-	ErrPasswordChangeRequired = errors.New("password change required")
+	ErrForbidden              = auth.ErrForbidden
+	ErrPasswordChangeRequired = auth.ErrPasswordChangeRequired
 	ErrInvalidStaffInput      = errors.New("invalid staff input")
 	ErrStaffNotFound          = errors.New("staff not found")
 	ErrStaffUnavailable       = errors.New("staff management unavailable")
@@ -30,11 +32,7 @@ type Staff struct {
 
 // Actor is created from a live authenticated session, never decoded from JSON.
 // The store revalidates the access digest, role and state inside its transaction.
-type Actor struct {
-	UserID     string
-	SessionID  string
-	AccessHash []byte
-}
+type Actor = auth.Actor
 
 type StaffFilter struct {
 	Limit  int

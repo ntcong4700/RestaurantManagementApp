@@ -10,8 +10,9 @@ Không xóa tài khoản vật lý, không tái sử dụng username đã khóa,
 sử session/audit. Root và staff đều tiếp tục dùng auth API ở
 [phần 04](04-auth-sessions.md).
 
-Không cần migration mới: dùng schema versions `[1, 2, 3]` hiện có. Không sửa
-migration cũ hoặc tự reset database khi khởi động.
+Staff không cần migration riêng: dùng các bảng của schema versions `[1, 2, 3]`.
+Binary hiện tại có thêm migration 4 cho menu ở phần 06. Không sửa migration cũ
+hoặc tự reset database khi khởi động.
 
 ## Cách chạy
 
@@ -122,8 +123,9 @@ nhau `400`/`404`/`409` để dò user. Mỗi use case cũng tự authorize cho c
 qua HTTP. Store kiểm tra lại quyền/phiên trong transaction, không chỉ tin identity
 đã đọc trước đó hoặc dữ liệu actor do caller gán.
 
-Các API nhà hàng/báo cáo chưa mở. Authorization cho các module đó sẽ được thực
-hiện ở use case tương ứng, gồm role và `must_change_password`, không chỉ kiểm tra
+Menu ở phần 06 đã dùng policy `Identity.RequireBusinessAccess` và PostgreSQL
+guard chung trong `platform/postgres/actor.go`; staff policy/lock vẫn giữ nguyên.
+Authorization cho các module sau sẽ được thực hiện ở use case tương ứng, gồm role và `must_change_password`, không chỉ kiểm tra
 flag ở client hoặc dựa vào quyền của endpoint `/users`.
 
 ## Transactions, concurrency và audit
@@ -202,6 +204,7 @@ password/token test. CI chạy Go tests; binary/PTY smoke là kiểm tra local b
 ## Giới hạn và phần tiếp theo
 
 Chưa có UI onboarding/secure password delivery, MFA, reset root khi quên password,
-audit viewer/retention, API menu/bàn/order/payment/refund/report hoặc deploy POS.
+audit viewer/retention, API bàn/order/payment/refund/report hoặc deploy POS.
 Không tự tạo staff thật trong database của người dùng; test chỉ dùng DB/schema
-test riêng. Phần tiếp theo là menu/danh mục và bàn theo plan, mỗi phần branch riêng.
+test riêng. Menu/danh mục đã có ở phần 06; tiếp theo là bàn/phiên theo plan,
+mỗi phần branch riêng.

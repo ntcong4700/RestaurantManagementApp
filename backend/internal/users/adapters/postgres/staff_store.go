@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	auth "restaurant-management-app/internal/auth/domain"
+	platform "restaurant-management-app/internal/platform/postgres"
 	"restaurant-management-app/internal/users/application"
 	"restaurant-management-app/internal/users/domain"
 )
@@ -60,37 +61,11 @@ func (s *StaffStore) transaction(ctx context.Context, actor domain.Actor, now ti
 // Lock order: root user -> root session -> target staff -> target sessions.
 // Auth mutations on staff only lock that staff user/session, never the root.
 func authorizeRoot(ctx context.Context, tx pgx.Tx, actor domain.Actor, now time.Time) error {
-	if !domain.ValidUserID(actor.UserID) || !domain.ValidUserID(actor.SessionID) || len(actor.AccessHash) != 32 {
-		return auth.ErrUnauthorized
-	}
-	var role, status string
-	var mustChange bool
-	if err := tx.QueryRow(ctx, "SELECT role,status,must_change_password FROM users WHERE id=$1 FOR UPDATE", actor.UserID).
-		Scan(&role, &status, &mustChange); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return auth.ErrUnauthorized
-		}
+	err := platform.AuthorizeActor(ctx, tx, actor, now, true, true)
+	if errors.Is(err, auth.ErrUnavailable) {
 		return domain.ErrStaffUnavailable
 	}
-	if status != "active" {
-		return auth.ErrUnauthorized
-	}
-	if role != "root" {
-		return domain.ErrForbidden
-	}
-	if mustChange {
-		return domain.ErrPasswordChangeRequired
-	}
-	var id string
-	if err := tx.QueryRow(ctx, `SELECT id FROM auth_sessions WHERE id=$1 AND user_id=$2
-		AND access_token_hash=$3 AND revoked_at IS NULL AND access_expires_at>$4
-		AND expires_at>$4 FOR UPDATE`, actor.SessionID, actor.UserID, actor.AccessHash, now).Scan(&id); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return auth.ErrUnauthorized
-		}
-		return domain.ErrStaffUnavailable
-	}
-	return nil
+	return err
 }
 
 func staffAudit(ctx context.Context, tx pgx.Tx, actorID, action, targetID string, now time.Time) error {

@@ -14,6 +14,8 @@ import (
 	authpostgres "restaurant-management-app/internal/auth/adapters/postgres"
 	"restaurant-management-app/internal/auth/adapters/token"
 	"restaurant-management-app/internal/auth/application"
+	menupostgres "restaurant-management-app/internal/menu/adapters/postgres"
+	menuapp "restaurant-management-app/internal/menu/application"
 	"restaurant-management-app/internal/platform/config"
 	"restaurant-management-app/internal/platform/httpserver"
 	"restaurant-management-app/internal/platform/postgres"
@@ -56,6 +58,7 @@ func run(ctx context.Context) error {
 		return err
 	}
 	staff := users.NewStaffService(auth, token.Opaque{}, hasher, userpostgres.NewStaffStore(pool), time.Now)
+	menu := menuapp.NewService(auth, token.Opaque{}, menupostgres.NewStore(pool), time.Now)
 	security := transport.NewSecurityLimits()
 	listener, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
@@ -63,7 +66,7 @@ func run(ctx context.Context) error {
 	}
 	server := httpserver.New(cfg.HTTPAddr, transport.NewRouter(func(ctx context.Context) error {
 		return postgres.CheckReady(ctx, pool)
-	}, logger, transport.WithAuth(auth, security), transport.WithStaff(staff, security)))
+	}, logger, transport.WithAuth(auth, security), transport.WithStaff(staff, security), transport.WithMenu(menu)))
 	server.ErrorLog = slog.NewLogLogger(logger.Handler(), slog.LevelError)
 	logger.Info("server starting", "address", listener.Addr().String())
 	if err := httpserver.Serve(ctx, server, listener); err != nil {

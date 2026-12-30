@@ -41,11 +41,8 @@ func (s *StaffService) authorize(ctx context.Context, access string) (domain.Act
 	if err != nil {
 		return domain.Actor{}, err
 	}
-	if principal.User.Role != "root" {
-		return domain.Actor{}, domain.ErrForbidden
-	}
-	if principal.User.MustChangePassword {
-		return domain.Actor{}, domain.ErrPasswordChangeRequired
+	if err := principal.User.RequireBusinessAccess(true); err != nil {
+		return domain.Actor{}, err
 	}
 	hash, err := s.tokens.Digest(access, "a")
 	if err != nil {

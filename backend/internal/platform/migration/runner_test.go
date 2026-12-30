@@ -164,7 +164,7 @@ func TestAccessMigrationRevokesLegacySessions(t *testing.T) {
 		VALUES ($1,$2,$3,now()+interval '1 day')`, uuid.NewString(), userID, []byte(strings.Repeat("x", 32))); err != nil {
 		t.Fatal(err)
 	}
-	if err := runner.Up(ctx); err != nil {
+	if _, err := runner.provider.UpTo(ctx, 3); err != nil {
 		t.Fatal(err)
 	}
 	var revoked bool
@@ -176,6 +176,46 @@ func TestAccessMigrationRevokesLegacySessions(t *testing.T) {
 	}
 	if err := pool.QueryRow(ctx, "SELECT revoked_at IS NOT NULL FROM auth_sessions WHERE user_id=$1", userID).Scan(&revoked); err != nil || !revoked {
 		t.Fatal("rollback must not reactivate old sessions")
+	}
+}
+
+func TestMenuMigrationPreservesExistingAuthData(t *testing.T) {
+	pool, dsn := testutil.Postgres(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	runner, err := New(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runner.Close()
+	if _, err := runner.provider.UpTo(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	userID, sessionID := uuid.NewString(), uuid.NewString()
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id,username,password_hash,role)
+		VALUES ($1,'upgrade_staff','existing-hash','staff')`, userID); err != nil {
+		t.Fatal(err)
+	}
+	digest := []byte(strings.Repeat("a", 32))
+	if _, err := pool.Exec(ctx, `INSERT INTO auth_sessions
+		(id,user_id,refresh_token_hash,access_token_hash,expires_at,access_expires_at)
+		VALUES ($1,$2,$3,$3,now()+interval '1 day',now()+interval '15 minutes')`, sessionID, userID, digest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runner.provider.UpTo(ctx, 4); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM auth_sessions s JOIN users u ON u.id=s.user_id
+		WHERE s.id=$1 AND s.revoked_at IS NULL AND s.access_token_hash=$2 AND u.password_hash='existing-hash'`,
+		sessionID, digest).Scan(&count); err != nil || count != 1 {
+		t.Fatal("menu migration modified existing auth data")
+	}
+	if err := runner.Down(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM auth_sessions WHERE id=$1 AND revoked_at IS NULL", sessionID).Scan(&count); err != nil || count != 1 {
+		t.Fatal("menu rollback modified existing auth data")
 	}
 }
 
