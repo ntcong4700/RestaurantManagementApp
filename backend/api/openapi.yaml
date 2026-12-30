@@ -1,0 +1,83 @@
+openapi: 3.0.3
+info:
+  title: Restaurant Management API
+  version: 0.1.0
+  description: |
+    Foundation runtime only. Business endpoints in plan.md are not implemented
+    or exposed yet. Readiness currently checks connectivity, not schema version.
+servers:
+  - url: /api/v1
+paths:
+  /health/live:
+    get:
+      operationId: getLiveness
+      summary: Check whether the HTTP process is alive
+      security: []
+      responses:
+        "200":
+          $ref: "#/components/responses/Healthy"
+  /health/ready:
+    get:
+      operationId: getReadiness
+      summary: Check PostgreSQL connectivity with a two-second deadline
+      security: []
+      responses:
+        "200":
+          $ref: "#/components/responses/Healthy"
+        "503":
+          description: Database unavailable
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Internal server error
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  headers:
+    RequestID:
+      description: Server-generated correlation ID; client values are not trusted
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Healthy:
+      description: Healthy
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status:
+                type: string
+                enum: [ok]
+  schemas:
+    Error:
+      type: object
+      required: [error, request_id]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [not_ready, internal_error, not_found, method_not_allowed]
+            message:
+              type: string
+        request_id:
+          type: string
+          format: uuid

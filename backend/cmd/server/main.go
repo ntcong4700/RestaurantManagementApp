@@ -1,23 +1,51 @@
 package main
 
 import (
-	"log"
-	config2 "restaurant-management-app/cmd/config"
-	router2 "restaurant-management-app/internal/router"
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"restaurant-management-app/internal/platform/config"
+	"restaurant-management-app/internal/platform/httpserver"
+	"restaurant-management-app/internal/platform/postgres"
+	transport "restaurant-management-app/internal/transport/http"
 )
 
 func main() {
-
-	config, err := config2.LoadConfig()
-	if err != nil {
-		log.Fatalf("Failed to load config: %v", err)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx); err != nil {
+		// Runtime errors are deliberately sanitized before reaching this point.
+		slog.New(slog.NewJSONHandler(os.Stderr, nil)).Error("server stopped", "error", err.Error())
+		os.Exit(1)
 	}
+}
 
-	db, err := config2.DBConnection(config)
+func run(ctx context.Context) error {
+	cfg, err := config.Load(os.Getenv)
 	if err != nil {
-		log.Fatalf("Failed to initialize database: %v", err)
+		return err
 	}
-
-	router := router2.NewRouter(db)
-	router.Run()
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	pool, err := postgres.NewPool(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	listener, err := net.Listen("tcp", cfg.HTTPAddr)
+	if err != nil {
+		return errors.New("could not listen on HTTP_ADDR")
+	}
+	server := httpserver.New(cfg.HTTPAddr, transport.NewRouter(pool.Ping, logger))
+	server.ErrorLog = slog.NewLogLogger(logger.Handler(), slog.LevelError)
+	logger.Info("server starting", "address", listener.Addr().String())
+	if err := httpserver.Serve(ctx, server, listener); err != nil {
+		return errors.New("HTTP server or graceful shutdown failed")
+	}
+	logger.Info("server stopped")
+	return nil
 }
