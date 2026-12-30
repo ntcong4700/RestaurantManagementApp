@@ -12,13 +12,14 @@ quy định POS/thuế tại Đức.
 - [x] Bootstrap root qua CLI kín, Argon2id, transaction + audit và ports của use case.
 - [x] Login/refresh/logout, identity, đổi password, token rotation/revocation, rate limit và audit.
 - [x] Staff management root-only: create/list/status/reset, thu hồi phiên và audit.
-- [ ] Menu + bàn + mở phiên.
+- [x] Menu/danh mục, số món cố định, giá integer cents, search theo số/tên và phân quyền.
+- [ ] Bàn + mở phiên.
 - [ ] Order, snapshot giá, hủy và đóng phiên.
 - [ ] Payment/split, idempotency và locking.
 - [ ] Refund và báo cáo theo Europe/Berlin.
 - [ ] E2E, image, backup/restore và chuẩn bị release.
 
-**Hiện mở health, auth và staff management API**, chưa mở API nghiệp vụ nhà hàng. Code Gin/GORM cũ trong `cmd/config`,
+**Hiện mở health, auth, staff management và menu API**; chưa có bàn/order/payment. Code Gin/GORM cũ trong `cmd/config`,
 `internal/{controller,models,router,service}` được giữ để đối chiếu, nhưng
 không được nối vào entrypoint mới vì chưa có phân quyền và chưa đáp ứng plan.
 Không dùng `backend/docker-compose.yml` cũ cho runtime mới.
@@ -33,6 +34,7 @@ Xem [documentation/README.md](documentation/README.md):
 3. [Root bootstrap](documentation/03-root-bootstrap.md).
 4. [Auth sessions](documentation/04-auth-sessions.md).
 5. [Staff management](documentation/05-staff-management.md).
+6. [Menu management](documentation/06-menu-management.md).
 
 Tài liệu mô tả phần đã chạy/test được và giới hạn hiện tại, không đánh dấu schema
 là API đã hoàn thành.
@@ -99,7 +101,8 @@ make build
 ```
 
 Integration test chạy với PostgreSQL thật: migrations từ trống/nâng cấp/rollback,
-concurrent migrators, schema constraints, CLI, readiness, auth/session lifecycle và staff/RBAC. Local không có
+concurrent migrators, schema constraints, CLI, readiness, auth/session lifecycle,
+staff/RBAC và menu/search. Local không có
 `TEST_DATABASE_URL` sẽ skip DB tests; CI
 luôn cấp PostgreSQL service riêng và chạy test với race detector:
 
@@ -163,6 +166,21 @@ Không xóa account vật lý hoặc cho tạo thêm root qua API.
 Staff mới/reset phải đổi mật khẩu; khóa/reset thu hồi phiên, mở lại không phục
 hồi token cũ. Xem request, pagination, quyền, audit và test:
 [documentation/05-staff-management.md](documentation/05-staff-management.md).
+
+## Menu và danh mục
+
+Root tạo/sửa/ngừng bán qua `POST/PATCH /api/v1/menu/categories[/{id}]` và
+`POST/PATCH /api/v1/menu/items[/{id}]` (POST trên collection, PATCH trên ID).
+Root/staff đã đổi password tạm dùng `GET /api/v1/menu/categories` và
+`GET /api/v1/menu/items?number=12` hoặc `?q=pho`.
+
+Số món ASCII 1–12 ký tự, uppercase, `01` khác `1`, không đổi/tái dùng kể cả
+inactive. Giá integer EUR cents. Staff chỉ thấy món active thuộc category active;
+view `active=false/all` chỉ root. Xem request, search/pagination và giới hạn:
+[documentation/06-menu-management.md](documentation/06-menu-management.md).
+
+**Nâng cấp:** chạy migration 4 trước binary mới. Version 4 không reset user hoặc
+thu hồi phiên auth; rollback version 4 sẽ xóa menu/danh mục.
 
 ## Quy trình Git
 

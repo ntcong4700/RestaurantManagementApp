@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Restaurant Management API
-  version: 0.4.0
+  version: 0.5.0
   description: |
-    Foundation, authentication and root-only staff management API. Other business endpoints in plan.md are
+    Foundation, authentication, staff and menu API. Other business endpoints in plan.md are
     not exposed yet. Tokens are opaque bearer secrets returned in JSON, never
     cookies. Refresh rotates both tokens and invalidates the previous pair;
     refresh expiry is absolute, not extended by rotation. Readiness checks
@@ -12,6 +12,241 @@ info:
 servers:
   - url: /api/v1
 paths:
+  /menu/categories:
+    get:
+      operationId: listMenuCategories
+      summary: Root/staff with completed password change list active categories; root may include inactive
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/MenuActive"
+        - $ref: "#/components/parameters/MenuLimit"
+        - $ref: "#/components/parameters/MenuOffset"
+      responses:
+        "200":
+          description: Category page ordered by name (C collation), then id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CategoryPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MenuForbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: createMenuCategory
+      summary: Root creates an active category; names need not be unique
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  $ref: "#/components/schemas/MenuName"
+      responses:
+        "201":
+          $ref: "#/components/responses/CategoryResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MenuForbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /menu/categories/{id}:
+    patch:
+      operationId: updateMenuCategory
+      summary: Root renames or activates/deactivates a category; no physical deletion
+      description: At least one field, no null values. Inactive categories hide child items from active search without changing their active flags.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                name:
+                  $ref: "#/components/schemas/MenuName"
+                active:
+                  type: boolean
+      responses:
+        "200":
+          $ref: "#/components/responses/CategoryResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MenuForbidden"
+        "404":
+          $ref: "#/components/responses/MenuNotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /menu/items:
+    get:
+      operationId: searchMenuItems
+      summary: Search active items by exact number or case-insensitive name substring
+      description: |
+        q and number are mutually exclusive. Exact menu-number matches rank first,
+        then menu_number (C collation), then id. Leading zeroes are significant.
+        No accent folding, wildcard syntax, public access or single-item-by-ID read.
+        Default active search requires both item and category active.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/MenuActive"
+        - $ref: "#/components/parameters/MenuLimit"
+        - $ref: "#/components/parameters/MenuOffset"
+        - in: query
+          name: q
+          schema:
+            type: string
+            description: 1-100 Unicode characters after trimming outer whitespace; no control characters inside
+        - in: query
+          name: number
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9]{1,12}$"
+        - in: query
+          name: category_id
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Paginated matches, including an empty array when none match
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuItemPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MenuForbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: createMenuItem
+      summary: Root creates an active EUR item in an active category; number is reserved permanently
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [menu_number, name, category_id, price_cents]
+              properties:
+                menu_number:
+                  type: string
+                  pattern: "^[A-Za-z0-9]{1,12}$"
+                name:
+                  $ref: "#/components/schemas/MenuName"
+                category_id:
+                  type: string
+                  format: uuid
+                price_cents:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  maximum: 9223372036854775807
+      responses:
+        "201":
+          $ref: "#/components/responses/MenuItemResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MenuForbidden"
+        "404":
+          $ref: "#/components/responses/MenuNotFound"
+        "409":
+          $ref: "#/components/responses/MenuConflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /menu/items/{id}:
+    patch:
+      operationId: updateMenuItem
+      summary: Root edits name, price, category or active flag; number/currency cannot change
+      description: At least one field, no null values. Enabling or moving an active item requires an active destination category.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                name:
+                  $ref: "#/components/schemas/MenuName"
+                category_id:
+                  type: string
+                  format: uuid
+                price_cents:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  maximum: 9223372036854775807
+                active:
+                  type: boolean
+      responses:
+        "200":
+          $ref: "#/components/responses/MenuItemResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MenuForbidden"
+        "404":
+          $ref: "#/components/responses/MenuNotFound"
+        "409":
+          $ref: "#/components/responses/MenuConflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /users:
     get:
       operationId: listStaff
@@ -393,6 +628,30 @@ paths:
                 $ref: "#/components/schemas/Error"
 components:
   parameters:
+    MenuActive:
+      in: query
+      name: active
+      description: Defaults to true; false/all are root-only administrative views, including inactive categories
+      schema:
+        type: string
+        enum: ["true", "false", all]
+        default: "true"
+    MenuLimit:
+      in: query
+      name: limit
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    MenuOffset:
+      in: query
+      name: offset
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 10000
+        default: 0
     UserID:
       in: path
       name: id
@@ -412,6 +671,51 @@ components:
         type: string
         format: uuid
   responses:
+    CategoryResult:
+      description: Current category
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Category"
+    MenuItemResult:
+      description: Current menu item and category, integer EUR cents only
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/MenuItem"
+    MenuForbidden:
+      description: Requires root for writes/admin views, or completed password change for any menu use
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    MenuNotFound:
+      description: Category or item does not exist
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    MenuConflict:
+      description: Number already reserved (including inactive items), or category inactive for activation/create
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     Forbidden:
       description: Staff cannot manage users; forced-password-change root and root/self targets are forbidden
       headers:
@@ -488,7 +792,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     PayloadTooLarge:
-      description: Auth or staff request body exceeds 8 KiB
+      description: JSON request body exceeds 8 KiB
       headers:
         X-Request-ID:
           $ref: "#/components/headers/RequestID"
@@ -542,6 +846,76 @@ components:
                 type: string
                 enum: [ok]
   schemas:
+    MenuName:
+      type: string
+      description: 1-120 Unicode characters after trimming outer whitespace; no internal control characters
+    Category:
+      type: object
+      required: [id, name, active, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    MenuItem:
+      type: object
+      required: [id, menu_number, name, price_cents, currency, active, category, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        menu_number:
+          type: string
+        name:
+          type: string
+        price_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        currency:
+          type: string
+          enum: [EUR]
+        active:
+          type: boolean
+        category:
+          $ref: "#/components/schemas/Category"
+        created_at:
+          type: string
+          format: date-time
+    CategoryPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Category"
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+    MenuItemPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MenuItem"
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
     Staff:
       type: object
       required: [id, username, role, status, must_change_password, created_at, disabled_at]

@@ -10,6 +10,7 @@ tại, không phải danh sách tính năng dự kiến trong [`plan.md`](../pla
 | 03 — Root bootstrap | [03-root-bootstrap.md](03-root-bootstrap.md) | Đã triển khai |
 | 04 — Auth sessions | [04-auth-sessions.md](04-auth-sessions.md) | Đã triển khai |
 | 05 — Staff management | [05-staff-management.md](05-staff-management.md) | Đã triển khai |
+| 06 — Menu management | [06-menu-management.md](06-menu-management.md) | Đã triển khai |
 
 Mỗi chức năng mới dùng branch riêng từ `dev`, có test và tài liệu tương ứng.
 Chỉ cập nhật mục “đã triển khai” sau khi kiểm thử phần đó. `main` chỉ nhận

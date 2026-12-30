@@ -1,0 +1,189 @@
+# 06 — Danh mục, menu và tìm món
+
+## Phạm vi đã hoàn thành
+
+Root tạo/sửa/ngừng bán danh mục và món; root/staff đã đổi password tạm được xem
+menu đang bán. Tìm theo số chính xác hoặc tên chứa chuỗi, có phân trang và thứ tự
+ổn định. Giá dùng integer EUR cents, không dùng float.
+
+Chưa có bàn, phiên phục vụ hoặc order. Search không phải cam kết món còn bán
+khi client gọi order sau đó; use case order sẽ phải kiểm tra lại trong transaction.
+
+## Chạy và nâng cấp
+
+Export environment như README, chạy `make migrate-up`, kiểm tra
+`make migrate-status` rồi `make run`. Binary mới yêu cầu schema `[1, 2, 3, 4]`.
+
+Migration `00004_menu.sql` tạo `menu_categories`, `menu_items`, các constraints,
+indexes và triggers giữ số món/lịch sử. Không sửa migration cũ, không seed menu
+mặc định, không thay đổi tài khoản hoặc thu hồi phiên auth khi apply version 4.
+**Down version 4 xóa toàn bộ menu/danh mục**; không tự rollback production.
+
+## API
+
+Prefix `/api/v1`; bearer access token bắt buộc. Hợp đồng:
+[`backend/api/openapi.yaml`](../backend/api/openapi.yaml).
+
+| Method | Endpoint | Quyền | Thành công |
+|---|---|---|---|
+| GET | `/menu/categories` | root/staff đã đổi password tạm | `200`, category page |
+| POST | `/menu/categories` | root | `201`, category |
+| PATCH | `/menu/categories/{id}` | root | `200`, category |
+| GET | `/menu/items` | root/staff đã đổi password tạm | `200`, item page |
+| POST | `/menu/items` | root | `201`, item |
+| PATCH | `/menu/items/{id}` | root | `200`, item |
+
+JSON body tối đa 8 KiB, `Content-Type: application/json`, từ chối field lạ và
+nhiều JSON values. PATCH cần ít nhất một field; `null` không có nghĩa “giữ nguyên”
+hay “xóa field”, mà bị từ chối. `false` và `0` được giữ đúng ý nghĩa.
+
+Category create:
+
+```json
+{"name":"Soups"}
+```
+
+Item create:
+
+```json
+{"menu_number":"ab01","name":"Phở bò","category_id":"<uuid>","price_cents":1250}
+```
+
+Server tạo UUID, đặt active=true và currency=EUR. Không gửi currency, ID hoặc
+active khi create. Danh mục đích phải tồn tại và đang active.
+
+PATCH category cho phép `name`, `active`. PATCH item cho phép `name`,
+`price_cents`, `category_id`, `active`; không cho đổi `menu_number` hoặc currency.
+Không có API DELETE hoặc GET một item theo ID.
+
+Response category có `id`, `name`, `active`, `created_at`. Item có `id`,
+`menu_number`, `name`, `price_cents`, `currency`, `active`, `category` (object
+category đầy đủ) và `created_at`. Không lộ actor/session/password/token.
+
+## Quy tắc số món, tên và tiền
+
+- Số món 1–12 ký tự chữ/số **ASCII**, normalize uppercase, không trim số.
+  `ab01` thành `AB01`; `01` khác `1`; không chấp nhận dấu cách, dấu gạch hoặc số Unicode.
+- Unique trên toàn bộ bảng, kể cả món inactive. Không tự cấp lại số cho món khác.
+- Số không thể đổi qua API; trigger DB cũng chặn UPDATE đổi số.
+- Trigger chặn DELETE thường trên item/category để dùng deactivate thay vì
+  xóa lịch sử. Không khẳng định DBA có DDL/superuser không thể vượt cơ chế này.
+- Tên Unicode 1–120 ký tự sau trim khoảng trắng ngoài; không chứa control
+  characters bên trong. Tên món/danh mục **không cần unique**.
+- Giá `BIGINT`, từ 0 đến `9223372036854775807` cents; JSON số nguyên, không nhận
+  chuỗi số, số thập phân, số âm hoặc overflow. Currency do server chọn `EUR`.
+- Client phải parse int64 không mất chính xác; JSON/JavaScript float thông thường
+  có thể mất chính xác trên `2^53`. Chưa có phép nhân/cộng tiền order ở phần này;
+  phần order/payment phải kiểm tra overflow trước khi tính.
+
+## Ngừng bán danh mục/món
+
+Mặc định search chỉ trả **item active thuộc category active**. Disable category
+ẩn các item con khỏi search đang bán nhưng không sửa giá/số hoặc active flag
+của item. Enable category làm các item vẫn active hiện lại; item đã inactive
+vẫn inactive. Đây là quy tắc MVP được áp dụng trong phần này.
+
+Root vẫn xem mọi item/category qua `active=all`. `active=false` lọc theo cờ
+inactive của chính resource; item active trong category inactive chỉ hiện ở
+`active=all`, không bị tự đổi thành item inactive.
+
+Enable item hoặc chuyển item active sang category khác yêu cầu category đích
+active. Item inactive có thể chuyển sang category inactive để quản trị. Root
+vẫn sửa tên/giá item đang ẩn; metadata edit không tự enable item/category.
+
+PATCH không làm thay đổi giá trị nào là no-op, không thêm audit trùng. Gửi
+`active=true` để enable item vẫn phải qua kiểm tra category, dù flag cũ là true.
+
+## Search và pagination
+
+```text
+GET /api/v1/menu/items?number=ab01
+GET /api/v1/menu/items?q=ph%E1%BB%9F&limit=20&offset=0
+GET /api/v1/menu/items?category_id=<uuid>
+GET /api/v1/menu/items?active=all
+```
+
+- `q` và `number` không dùng cùng lúc, kể cả một giá trị rỗng.
+- `number`: exact match sau normalize uppercase, giữ số 0 ở đầu.
+- `q`: trim ngoài, 1–100 ký tự; so sánh số món chính xác **hoặc** tên chứa nguyên
+  chuỗi, không phân biệt hoa/thường theo PostgreSQL UTF-8 locale.
+- Không bỏ dấu/chuẩn hóa Unicode; `pho` không mặc định match `Phở`.
+- `%`, `_`, dấu nháy và backslash trong query là ký tự literal, không có wildcard
+  SQL hay cú pháp tìm kiếm đặc biệt. Query luôn parameterized.
+- Thứ tự: số món khớp q chính xác trước, rồi menu_number theo C collation,
+  sau đó ID. Đây là thứ tự chuỗi, không phải sort số tự nhiên: `01`, `1`, `12`, `2`.
+- `category_id` tùy chọn. UUID hợp lệ nhưng không tồn tại trả page rỗng, không 404.
+- `limit`: mặc định 20, 1–100. `offset`: mặc định 0, 0–10.000.
+- `active`: mặc định `true`; `false`/`all` là view quản trị **chỉ root**.
+- Từ chối tham số lạ, trùng, rỗng, UUID/số sai hoặc q quá dài.
+
+Category list hỗ trợ `limit`, `offset`, `active`, sort theo name C collation
+và ID; không nhận q/number/category_id.
+
+Page có `items`, `total`, `limit`, `offset`. Không có kết quả thì `items: []`,
+không phải null. Count và page dùng cùng một SQL statement/snapshot, kể cả
+offset vượt số kết quả. Nhiều request pagination không có snapshot dài hạn
+khi root đang thay đổi menu.
+
+Search substring hiện dùng `strpos(lower(...))`, không có trigram/full-text
+extension hoặc cam kết hiệu năng cho catalog rất lớn.
+
+## Quyền, transactions và audit
+
+`401` khi access không hợp lệ hoặc account bị khóa. `403` khi staff ghi menu/
+xem inactive, hoặc root/staff còn flag bắt buộc đổi password. Root guard ghi
+chạy trước body/ID validation. Các use case tự authorize và store kiểm tra lại
+actor/session trong transaction, không tin client hoặc identity đã cache.
+
+Policy dùng chung `Identity.RequireBusinessAccess`; digest-only `Actor` ở
+`auth/domain`. PostgreSQL guard chung tại
+`backend/internal/platform/postgres/actor.go` khóa user trước session. Staff
+management vẫn dùng exclusive locks như trước; menu reads dùng shared locks,
+menu writes dùng exclusive root locks. Mọi mutation menu được serialize qua
+root row của MVP một root; chưa có optimistic revision/If-Match.
+
+`400` cho input sai; `404` khi target item/category không tồn tại; `409` khi số
+đã reserved hoặc category không cho tạo/enable/move item active. `413`/`415`
+cho body/media type; lỗi nội bộ trả `500` chung, không lộ raw SQL/credentials.
+Menu request có context deadline 10 giây; response không cache và có request ID.
+
+Audit trong cùng transaction với mutation:
+`menu.category_created`, `menu.category_updated`, `menu.item_created`,
+`menu.item_updated`. Actor là root, metadata `{}`. Audit lỗi rollback toàn bộ
+mutation. Không ghi audit riêng cho search; access log không ghi query/body.
+
+## File chính và kiểm thử
+
+| Đường dẫn | Trách nhiệm |
+|---|---|
+| `backend/internal/menu/domain/` | Entities, number/name/filter/patch invariants |
+| `backend/internal/menu/application/` | Use cases và ports auth/token/store/clock |
+| `backend/internal/menu/adapters/postgres/` | SQL, paging/search, transaction và audit |
+| `backend/internal/transport/http/menu.go` | Routes, DTO, query và null/type validation |
+| `backend/migrations/00004_menu.sql` | Schema/index/immutable/history triggers |
+
+```sh
+make fmt-check vet build
+make test-race
+# Chỉ khi TEST_DATABASE_URL trỏ tới database test riêng:
+make test-integration
+```
+
+Test gồm normalization/boundaries, role/forced-password guards, integer cents
+(kể cả MaxInt64), reserved numbers, leading zeroes, duplicate names, search
+priority/Unicode/literal wildcard, pagination/empty totals, category visibility/
+move, null/unknown/immutable fields, DB triggers, stale/revoked actors, rollback
+audit và hai create/patch đồng thời. Auth/staff/migration tests trước đó cũng
+chạy lại sau khi dùng chung guard.
+
+Đã smoke-test local với binary thật và PostgreSQL test riêng: migration 4,
+bootstrap root qua PTY kín, auth/staff regression, menu RBAC, tìm Unicode,
+giá cents chính xác, deactivate/enable category/item và không tái dùng số món.
+SIGTERM sạch, log không chứa password/token test. CI chạy Go tests; binary/PTY
+smoke là kiểm tra local bổ sung.
+
+## Giới hạn và phần tiếp theo
+
+Chưa có order/snapshot giá, kiểm tra trạng thái món khi ghi order, bàn/phiên,
+thanh toán/refund/report, frontend hoặc release POS. Phần tiếp theo là bàn và
+mở phiên phục vụ; không mở lại API Gin/GORM legacy.
