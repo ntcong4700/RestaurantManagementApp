@@ -11,14 +11,14 @@ quy định POS/thuế tại Đức.
 - [x] SQL migrations: CLI Goose, schema users/auth sessions/audit, lock và rollback tests.
 - [x] Bootstrap root qua CLI kín, Argon2id, transaction + audit và ports của use case.
 - [x] Login/refresh/logout, identity, đổi password, token rotation/revocation, rate limit và audit.
-- [ ] Staff management, root-only RBAC và audit theo use case.
+- [x] Staff management root-only: create/list/status/reset, thu hồi phiên và audit.
 - [ ] Menu + bàn + mở phiên.
 - [ ] Order, snapshot giá, hủy và đóng phiên.
 - [ ] Payment/split, idempotency và locking.
 - [ ] Refund và báo cáo theo Europe/Berlin.
 - [ ] E2E, image, backup/restore và chuẩn bị release.
 
-**Hiện mở health và auth API**, chưa mở API nghiệp vụ nhà hàng. Code Gin/GORM cũ trong `cmd/config`,
+**Hiện mở health, auth và staff management API**, chưa mở API nghiệp vụ nhà hàng. Code Gin/GORM cũ trong `cmd/config`,
 `internal/{controller,models,router,service}` được giữ để đối chiếu, nhưng
 không được nối vào entrypoint mới vì chưa có phân quyền và chưa đáp ứng plan.
 Không dùng `backend/docker-compose.yml` cũ cho runtime mới.
@@ -32,6 +32,7 @@ Xem [documentation/README.md](documentation/README.md):
 2. [Database migrations](documentation/02-database-migrations.md).
 3. [Root bootstrap](documentation/03-root-bootstrap.md).
 4. [Auth sessions](documentation/04-auth-sessions.md).
+5. [Staff management](documentation/05-staff-management.md).
 
 Tài liệu mô tả phần đã chạy/test được và giới hạn hiện tại, không đánh dấu schema
 là API đã hoàn thành.
@@ -98,7 +99,7 @@ make build
 ```
 
 Integration test chạy với PostgreSQL thật: migrations từ trống/nâng cấp/rollback,
-concurrent migrators, schema constraints, CLI, readiness và auth/session lifecycle. Local không có
+concurrent migrators, schema constraints, CLI, readiness, auth/session lifecycle và staff/RBAC. Local không có
 `TEST_DATABASE_URL` sẽ skip DB tests; CI
 luôn cấp PostgreSQL service riêng và chạy test với race detector:
 
@@ -136,7 +137,7 @@ go run ./cmd/admin bootstrap-root --username owner
 Nhập password kín hai lần, không đưa password vào command hoặc file. Chạy lại
 không ghi đè root đã có. Chi tiết cấu hình/test/giới hạn:
 [documentation/03-root-bootstrap.md](documentation/03-root-bootstrap.md).
-Sau bootstrap có thể login qua auth API. Chưa có API quản lý staff.
+Sau bootstrap root login qua auth API và quản lý staff bằng các endpoint root-only.
 
 ## Auth API
 
@@ -153,6 +154,15 @@ Xem payload, hướng dẫn client, giới hạn và test ở
 
 **Nâng cấp:** migration 3 thu hồi phiên từ schema cũ; người dùng phải login lại.
 Chạy migrations riêng trước khi dùng binary mới, không tự rollback production.
+
+## Quản lý staff
+
+Root dùng `POST /api/v1/users`, `GET /api/v1/users`,
+`PATCH /api/v1/users/{id}/status`, `POST /api/v1/users/{id}/reset-password`.
+Không xóa account vật lý hoặc cho tạo thêm root qua API.
+Staff mới/reset phải đổi mật khẩu; khóa/reset thu hồi phiên, mở lại không phục
+hồi token cũ. Xem request, pagination, quyền, audit và test:
+[documentation/05-staff-management.md](documentation/05-staff-management.md).
 
 ## Quy trình Git
 

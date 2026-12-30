@@ -7,8 +7,9 @@ kiểm tra identity hiện tại và đổi mật khẩu. Kiểm tra trạng th�
 mỗi lần xác thực, audit cùng transaction với thay đổi và giới hạn request auth.
 
 Không có đăng ký công khai hoặc API tạo root. Dùng CLI của
-[phần 03](03-root-bootstrap.md) để bootstrap root. API quản lý staff, RBAC cho
-các module nghiệp vụ và báo cáo sẽ được triển khai riêng.
+[phần 03](03-root-bootstrap.md) để bootstrap root. API quản lý staff root-only
+đã có ở [phần 05](05-staff-management.md); RBAC các module nhà hàng/báo cáo sẽ
+được triển khai theo use case.
 
 ## Chạy và nâng cấp
 
@@ -100,13 +101,13 @@ khác và dài 12–128 UTF-8 bytes, không trim/cắt. Thành công:
 4. Ghi audit trong cùng transaction; client phải login lại.
 
 Identity luôn phản ánh trạng thái hiện tại từ DB. Account disabled bị từ chối ở
-login, refresh và access ngay request tiếp theo. API bật/tắt staff chưa có trong
-phần này; phần staff sẽ thu hồi phiên khi disable/reset để không phục hồi token
-cũ khi mở lại tài khoản. Không thao tác DB thủ công thay cho API nghiệp vụ.
+login, refresh và access ngay request tiếp theo. API staff ở phần 05 thu hồi
+mọi phiên khi disable/reset và không phục hồi token cũ khi mở lại tài khoản.
+Không thao tác DB thủ công thay cho API nghiệp vụ.
 
 User có `must_change_password=true` vẫn dùng được các auth endpoints để đổi
-mật khẩu/logout. Hiện chưa mở bất kỳ API nghiệp vụ nào nên chưa có đường vượt
-qua yêu cầu này; các module sau phải kiểm tra flag tại authorization/use case.
+mật khẩu/logout. Staff management đã kiểm tra role/flag ở HTTP, use case và store;
+các module nhà hàng sau cũng phải kiểm tra flag tại authorization/use case.
 
 ## Rate limit và giới hạn tài nguyên
 
@@ -119,7 +120,7 @@ Fixed windows, tính cả request thành công:
 | Refresh theo peer IP | 60 requests / phút |
 | Change-password theo peer IP | 10 requests / 15 phút |
 | Change-password theo access-token digest | 5 requests / 15 phút |
-| Password work đồng thời | Tối đa 2 login/change-password trong process |
+| Password work đồng thời | Tối đa 2 login/change-password/create-staff/reset-staff trong process, dùng shared limits |
 
 Vượt giới hạn trả `429` và `Retry-After`. JSON sai vẫn tiêu thụ IP budget.
 Không tin `X-Forwarded-For`/`Forwarded`; chỉ lấy IP từ TCP peer. Nếu chạy sau
@@ -186,6 +187,6 @@ tests; smoke binary/PTY là kiểm tra local bổ sung.
 
 ## Giới hạn và phần tiếp theo
 
-Chưa có staff CRUD/status/reset-password, RBAC các endpoint root-only, retention/
+Staff create/list/status/reset và root-only RBAC đã có ở phần 05. Chưa có retention/
 cleanup phiên/audit, MFA, client UI, TLS termination hoặc API nghiệp vụ nhà hàng.
 Không coi phần auth này là chứng nhận production security hoặc release toàn MVP.

@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Restaurant Management API
-  version: 0.3.0
+  version: 0.4.0
   description: |
-    Foundation and authentication API. Other business endpoints in plan.md are
+    Foundation, authentication and root-only staff management API. Other business endpoints in plan.md are
     not exposed yet. Tokens are opaque bearer secrets returned in JSON, never
     cookies. Refresh rotates both tokens and invalidates the previous pair;
     refresh expiry is absolute, not extended by rotation. Readiness checks
@@ -12,6 +12,197 @@ info:
 servers:
   - url: /api/v1
 paths:
+  /users:
+    get:
+      operationId: listStaff
+      summary: Root lists staff, including disabled accounts, never credential hashes
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 10000
+            default: 0
+        - in: query
+          name: status
+          description: Omit to include both statuses; duplicate/unknown query parameters are rejected
+          schema:
+            type: string
+            enum: [active, disabled]
+      responses:
+        "200":
+          description: Stable order by created_at then id; only role=staff
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, limit, offset]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Staff"
+                  total:
+                    type: integer
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: createStaff
+      summary: Root creates staff with a temporary password and forced password change
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{2,63}$"
+                password:
+                  type: string
+                  description: Temporary password, 12-128 UTF-8 bytes; no trimming
+      responses:
+        "201":
+          description: Staff created with role=staff, status=active, must_change_password=true
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Staff"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /users/{id}/status:
+    patch:
+      operationId: setStaffStatus
+      summary: Root disables or enables staff; disabling revokes every staff session
+      description: Root/self targets forbidden. Reapplying current status is a no-op; enabling never restores old tokens.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [active, disabled]
+      responses:
+        "200":
+          description: Current staff state
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Staff"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /users/{id}/reset-password:
+    post:
+      operationId: resetStaffPassword
+      summary: Root sets a temporary staff password, forces password change and revokes all sessions
+      description: Allowed for disabled staff without enabling them; root/self targets forbidden. No password is returned.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password:
+                  type: string
+                  description: Temporary password, 12-128 UTF-8 bytes
+      responses:
+        "204":
+          description: Reset, revocation and audit committed atomically; empty body
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /auth/login:
     post:
       operationId: login
@@ -201,6 +392,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 components:
+  parameters:
+    UserID:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
   securitySchemes:
     bearerAuth:
       type: http
@@ -213,6 +412,33 @@ components:
         type: string
         format: uuid
   responses:
+    Forbidden:
+      description: Staff cannot manage users; forced-password-change root and root/self targets are forbidden
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: Username already exists, including disabled staff and root usernames
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Target staff does not exist
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     TokenGrant:
       description: Access expires after at most 15 minutes; refresh expires 7 days after login
       headers:
@@ -262,7 +488,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     PayloadTooLarge:
-      description: Auth request body exceeds 8 KiB
+      description: Auth or staff request body exceeds 8 KiB
       headers:
         X-Request-ID:
           $ref: "#/components/headers/RequestID"
@@ -316,6 +542,30 @@ components:
                 type: string
                 enum: [ok]
   schemas:
+    Staff:
+      type: object
+      required: [id, username, role, status, must_change_password, created_at, disabled_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        role:
+          type: string
+          enum: [staff]
+        status:
+          type: string
+          enum: [active, disabled]
+        must_change_password:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        disabled_at:
+          type: string
+          format: date-time
+          nullable: true
     Identity:
       type: object
       required: [id, username, role, must_change_password]
@@ -340,7 +590,7 @@ components:
           properties:
             code:
               type: string
-              enum: [not_ready, internal_error, not_found, method_not_allowed, unauthorized, bad_request, payload_too_large, unsupported_media_type, rate_limited]
+              enum: [not_ready, internal_error, not_found, method_not_allowed, unauthorized, bad_request, payload_too_large, unsupported_media_type, rate_limited, forbidden, password_change_required, conflict]
             message:
               type: string
         request_id:

@@ -8,7 +8,8 @@ User và audit event được commit trong cùng transaction.
 
 Không có tài khoản/password mặc định. Không có API đăng ký công khai hoặc API
 tạo root. Login/refresh/logout đã được bổ sung ở [phần 04](04-auth-sessions.md);
-staff management và RBAC nghiệp vụ chưa triển khai.
+staff management root-only đã có ở [phần 05](05-staff-management.md), còn RBAC
+cho các module nhà hàng sẽ được triển khai theo use case.
 
 ## Cách chạy
 
@@ -118,6 +119,7 @@ database local/production của người dùng.
 ## Giới hạn và bước tiếp theo
 
 Login, password verification, access/refresh token, logout và rate limit đã có
-ở phần 04. Chưa có reset password do root hoặc quản lý staff.
+ở phần 04. Reset staff password do root và quản lý staff đã có ở phần 05;
+không có reset root qua API quản lý staff.
 Không mở lại các API Gin/GORM cũ.
 Việc tạo root không đồng nghĩa hệ thống đã dùng để bán hàng hoặc release được.
