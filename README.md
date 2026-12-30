@@ -9,8 +9,8 @@ quy định POS/thuế tại Đức.
 - [x] Runtime nền tảng: environment config, chi/net/http, pgx pool, JSON slog,
   request ID, health/readiness, graceful shutdown, Compose, test và CI.
 - [x] SQL migrations: CLI Goose, schema users/auth sessions/audit, lock và rollback tests.
-- [ ] Khung module/ports theo use case thật (bắt đầu với auth).
-- [ ] Auth + staff, bootstrap root, RBAC và audit.
+- [x] Bootstrap root qua CLI kín, Argon2id, transaction + audit và ports của use case.
+- [ ] Login/refresh/logout, staff management, RBAC và audit theo use case.
 - [ ] Menu + bàn + mở phiên.
 - [ ] Order, snapshot giá, hủy và đóng phiên.
 - [ ] Payment/split, idempotency và locking.
@@ -29,6 +29,7 @@ Xem [documentation/README.md](documentation/README.md):
 
 1. [Foundation runtime](documentation/01-foundation-runtime.md).
 2. [Database migrations](documentation/02-database-migrations.md).
+3. [Root bootstrap](documentation/03-root-bootstrap.md).
 
 Tài liệu mô tả phần đã chạy/test được và giới hạn hiện tại, không đánh dấu schema
 là API đã hoàn thành.
@@ -77,6 +78,7 @@ server tạo. `SIGINT`/`SIGTERM` chờ request đang chạy tối đa 10 giây r
 | `HTTP_ADDR` | `:8080` | Địa chỉ HTTP; local nên đặt `127.0.0.1:8080` |
 | `LOG_LEVEL` | `INFO` | Mức slog, ví dụ DEBUG/INFO/WARN/ERROR |
 | `TEST_DATABASE_URL` | Không có | Database test riêng để bật integration test |
+| `ARGON2_MEMORY_KIB`, `ARGON2_ITERATIONS`, `ARGON2_PARALLELISM` | `65536`, `3`, `2` | Tham số hash password của admin CLI; xem phần 03 |
 
 Pool tối đa 10 kết nối; connect timeout 2 giây. HTTP giới hạn body 1 MiB,
 header 1 MiB, read header 5 giây, read 15 giây, write 30 giây, idle 60 giây.
@@ -119,6 +121,20 @@ SQL trong `backend/migrations/` được embed vào binary `cmd/migrate`.
 Không sửa migration đã apply; thêm version mới. Chưa tạo root mặc định.
 Rollback có thể mất dữ liệu, cần backup và xác nhận riêng; xem
 [tài liệu migrations](documentation/02-database-migrations.md).
+
+## Tạo root đầu tiên
+
+Sau khi export environment và chạy migrations, dùng terminal tương tác:
+
+```sh
+cd backend
+go run ./cmd/admin bootstrap-root --username owner
+```
+
+Nhập password kín hai lần, không đưa password vào command hoặc file. Chạy lại
+không ghi đè root đã có. Chi tiết cấu hình/test/giới hạn:
+[documentation/03-root-bootstrap.md](documentation/03-root-bootstrap.md).
+Đây chưa phải API đăng nhập; chưa có login/refresh hoặc quản lý staff.
 
 ## Quy trình Git
 

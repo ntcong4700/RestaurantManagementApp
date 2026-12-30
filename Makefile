@@ -6,6 +6,7 @@ run:
 build:
 	cd backend && go build -o /dev/null ./cmd/server
 	cd backend && go build -o /dev/null ./cmd/migrate
+	cd backend && go build -o /dev/null ./cmd/admin
 
 test:
 	cd backend && go test ./...
