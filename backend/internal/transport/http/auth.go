@@ -28,8 +28,27 @@ type AuthUseCases interface {
 	ChangePassword(context.Context, string, []byte, []byte) error
 }
 
-func WithAuth(auth AuthUseCases) Option {
-	h := &authHandler{auth: auth, limiter: newLimiter(time.Now), work: make(chan struct{}, 2)}
+// SecurityLimits shares password-work slots and bounded rate-limit storage
+// across auth and staff endpoints when wired with the same instance.
+type SecurityLimits struct {
+	limiter *limiter
+	work    chan struct{}
+}
+
+func NewSecurityLimits() *SecurityLimits {
+	return &SecurityLimits{limiter: newLimiter(time.Now), work: make(chan struct{}, 2)}
+}
+
+func securityLimits(options []*SecurityLimits) *SecurityLimits {
+	if len(options) > 0 && options[0] != nil {
+		return options[0]
+	}
+	return NewSecurityLimits()
+}
+
+func WithAuth(auth AuthUseCases, shared ...*SecurityLimits) Option {
+	limits := securityLimits(shared)
+	h := &authHandler{auth: auth, limiter: limits.limiter, work: limits.work}
 	return func(r *chi.Mux) {
 		r.Route("/api/v1/auth", func(r chi.Router) {
 			r.Use(func(next http.Handler) http.Handler {
