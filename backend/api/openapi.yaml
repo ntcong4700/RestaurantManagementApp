@@ -1,14 +1,171 @@
 openapi: 3.0.3
 info:
   title: Restaurant Management API
-  version: 0.2.0
+  version: 0.3.0
   description: |
-    Foundation runtime only. Business endpoints in plan.md are not implemented
-    or exposed yet. Readiness verifies connectivity and the exact migration
-    history shipped with this binary; it does not apply schema changes.
+    Foundation and authentication API. Other business endpoints in plan.md are
+    not exposed yet. Tokens are opaque bearer secrets returned in JSON, never
+    cookies. Refresh rotates both tokens and invalidates the previous pair;
+    refresh expiry is absolute, not extended by rotation. Readiness checks
+    connectivity and exact migration history without applying schema changes.
+    Every response includes X-Request-ID and Cache-Control no-store.
 servers:
   - url: /api/v1
 paths:
+  /auth/login:
+    post:
+      operationId: login
+      summary: Authenticate username/password and create a session
+      security: []
+      description: |
+        Case-insensitive ASCII username. Wrong credentials, missing users and
+        disabled users all return the same 401. Limited per direct peer IP
+        and normalized account; forwarded headers are not trusted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  minLength: 3
+                  maxLength: 64
+                password:
+                  type: string
+                  description: 12-128 UTF-8 bytes; no trimming
+      responses:
+        "200":
+          $ref: "#/components/responses/TokenGrant"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/refresh:
+    post:
+      operationId: refreshSession
+      summary: Rotate a refresh token exactly once
+      security: []
+      description: |
+        Refresh token expires 7 days after login. Concurrent requests with the
+        same token have at most one success; retries with a consumed token
+        return 401. No grace window or replay-triggered family revocation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [refresh_token]
+              properties:
+                refresh_token:
+                  type: string
+                  maxLength: 128
+      responses:
+        "200":
+          $ref: "#/components/responses/TokenGrant"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/me:
+    get:
+      operationId: getCurrentUser
+      summary: Check live session and account state and return current identity
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current user, with no password hash or session secrets
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Identity"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: Revoke the current session, including both tokens
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Session revoked; no response body
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/change-password:
+    post:
+      operationId: changePassword
+      summary: Verify current password, change it and revoke all user sessions
+      security:
+        - bearerAuth: []
+      description: |
+        Allowed when must_change_password is true. Success clears that flag
+        and requires a fresh login; no replacement tokens are returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [current_password, new_password]
+              properties:
+                current_password:
+                  type: string
+                  description: 12-128 UTF-8 bytes
+                new_password:
+                  type: string
+                  description: 12-128 UTF-8 bytes; must differ from current password
+      responses:
+        "204":
+          description: Password changed, sessions revoked, audit recorded atomically
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /health/live:
     get:
       operationId: getLiveness
@@ -44,6 +201,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
   headers:
     RequestID:
       description: Server-generated correlation ID; client values are not trusted
@@ -51,6 +213,94 @@ components:
         type: string
         format: uuid
   responses:
+    TokenGrant:
+      description: Access expires after at most 15 minutes; refresh expires 7 days after login
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [access_token, refresh_token, token_type, access_expires_at, refresh_expires_at, user]
+            properties:
+              access_token:
+                type: string
+              refresh_token:
+                type: string
+              token_type:
+                type: string
+                enum: [Bearer]
+              access_expires_at:
+                type: string
+                format: date-time
+              refresh_expires_at:
+                type: string
+                format: date-time
+              user:
+                $ref: "#/components/schemas/Identity"
+    BadRequest:
+      description: Malformed JSON, invalid input, unknown fields or invalid new password
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: Invalid credentials, expired/revoked/rotated token or disabled account
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+        WWW-Authenticate:
+          schema:
+            type: string
+            enum: [Bearer]
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PayloadTooLarge:
+      description: Auth request body exceeds 8 KiB
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    UnsupportedMediaType:
+      description: JSON body endpoints require Content-Type application/json
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    RateLimited:
+      description: Request rate, bounded limiter capacity or password-work concurrency exceeded
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+        Retry-After:
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    InternalError:
+      description: Internal error; never contains raw database errors or secrets
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     Healthy:
       description: Healthy
       headers:
@@ -66,6 +316,20 @@ components:
                 type: string
                 enum: [ok]
   schemas:
+    Identity:
+      type: object
+      required: [id, username, role, must_change_password]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        role:
+          type: string
+          enum: [root, staff]
+        must_change_password:
+          type: boolean
     Error:
       type: object
       required: [error, request_id]
@@ -76,7 +340,7 @@ components:
           properties:
             code:
               type: string
-              enum: [not_ready, internal_error, not_found, method_not_allowed]
+              enum: [not_ready, internal_error, not_found, method_not_allowed, unauthorized, bad_request, payload_too_large, unsupported_media_type, rate_limited]
             message:
               type: string
         request_id:

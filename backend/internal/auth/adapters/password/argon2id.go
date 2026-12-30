@@ -4,10 +4,12 @@ package password
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -75,4 +77,32 @@ func (h *Hasher) Hash(password []byte) (string, error) {
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version, p.MemoryKiB, p.Iterations, p.Parallelism,
 		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key)), nil
+}
+
+// Verify accepts only the bounded PHC encoding emitted by this adapter.
+// Malformed database hashes cannot request arbitrary memory or CPU work.
+func (h *Hasher) Verify(encoded string, password []byte) (bool, error) {
+	if len(encoded) > 256 || len(password) > 128 {
+		return false, errors.New("invalid password hash input")
+	}
+	parts := strings.Split(encoded, "$")
+	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" || parts[2] != "v=19" {
+		return false, errors.New("invalid password hash format")
+	}
+	var p Parameters
+	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &p.MemoryKiB, &p.Iterations, &p.Parallelism); err != nil ||
+		p.validate() != nil || parts[3] != fmt.Sprintf("m=%d,t=%d,p=%d", p.MemoryKiB, p.Iterations, p.Parallelism) {
+		return false, errors.New("invalid password hash parameters")
+	}
+	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
+	if err != nil || len(salt) != 16 {
+		return false, errors.New("invalid password salt")
+	}
+	expected, err := base64.RawStdEncoding.DecodeString(parts[5])
+	if err != nil || len(expected) != 32 {
+		return false, errors.New("invalid password hash")
+	}
+	actual := argon2.IDKey(password, salt, p.Iterations, p.MemoryKiB, p.Parallelism, 32)
+	defer clear(actual)
+	return subtle.ConstantTimeCompare(actual, expected) == 1, nil
 }

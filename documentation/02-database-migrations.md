@@ -11,7 +11,9 @@ Hai migration đầu tiên:
 1. `backend/migrations/00001_users.sql`: tài khoản và ràng buộc root/staff.
 2. `backend/migrations/00002_auth_sessions_audit.sql`: phiên đăng nhập và audit.
 
-Đây là **schema nền cho auth**, chưa phải chức năng đăng nhập hay quản lý staff.
+Migration `00003_access_tokens.sql` ở [phần 04](04-auth-sessions.md) bổ sung
+access digest/expiry và thu hồi phiên cũ khi nâng cấp. Auth API đã được triển khai
+trong phần đó; API quản lý staff chưa có.
 Không seed user, password mặc định hoặc root. Bootstrap root qua CLI kín được
 triển khai ở [phần 03](03-root-bootstrap.md); schema trước bootstrap có thể có **0 root**, nhưng không thể có
 hơn **1 root hoạt động**.
@@ -139,6 +141,6 @@ Local thiếu `TEST_DATABASE_URL` sẽ skip DB tests; CI luôn cấp biến này
 ## Phần tiếp theo
 
 Bootstrap root và password adapter Argon2id đã được bổ sung ở
-[phần 03](03-root-bootstrap.md). Tiếp theo là auth/staff, token lifecycle,
-RBAC và audit theo use case. Module/ports được tạo theo use case thật, không
+[phần 03](03-root-bootstrap.md), token lifecycle ở [phần 04](04-auth-sessions.md).
+Tiếp theo là staff management và RBAC theo use case. Module/ports được tạo theo use case thật, không
 tạo thư mục rỗng hoặc interface không có người sử dụng.

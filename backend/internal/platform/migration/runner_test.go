@@ -45,18 +45,22 @@ func TestMigrationLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(status) != 2 || status[0].State != "applied" || status[1].State != "applied" {
+	if len(status) != len(migrations.Versions()) {
 		t.Fatalf("unexpected migration status: %+v", status)
+	}
+	for _, row := range status {
+		if row.State != "applied" {
+			t.Fatalf("migration not applied: %+v", row)
+		}
 	}
 	var username string
 	if err := pool.QueryRow(ctx, "SELECT username FROM users WHERE id=$1", id).Scan(&username); err != nil || username != "existing_staff" {
 		t.Fatal("upgrade did not preserve existing data")
 	}
-	if err := runner.Down(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := runner.Down(ctx); err != nil {
-		t.Fatal(err)
+	for range status {
+		if err := runner.Down(ctx); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var table *string
 	if err := pool.QueryRow(ctx, "SELECT to_regclass('users')::text").Scan(&table); err != nil || table != nil {
@@ -129,6 +133,50 @@ func TestSchemaConstraints(t *testing.T) {
 	reject("audit protects actor history", "23503", `DELETE FROM users WHERE id=$1`, root)
 	reject("audit metadata must be object", "23514", `INSERT INTO audit_logs (id,actor_id,action,entity_type,metadata)
 		VALUES ($1,$2,'test.action','user','[]')`, uuid.NewString(), root)
+	reject("short access hash", "23514", `INSERT INTO auth_sessions
+		(id,user_id,refresh_token_hash,access_token_hash,expires_at,access_expires_at)
+		VALUES ($1,$2,$3,$4,now()+interval '1 day',now()+interval '1 hour')`,
+		uuid.NewString(), staff, []byte(strings.Repeat("a", 32)), []byte("short"))
+	reject("access expiry exceeds refresh", "23514", `INSERT INTO auth_sessions
+		(id,user_id,refresh_token_hash,access_token_hash,expires_at,access_expires_at)
+		VALUES ($1,$2,$3,$4,now()+interval '1 hour',now()+interval '1 day')`,
+		uuid.NewString(), staff, []byte(strings.Repeat("b", 32)), []byte(strings.Repeat("c", 32)))
+}
+
+func TestAccessMigrationRevokesLegacySessions(t *testing.T) {
+	pool, dsn := testutil.Postgres(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	runner, err := New(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runner.Close()
+	if _, err := runner.provider.UpTo(ctx, 2); err != nil {
+		t.Fatal(err)
+	}
+	userID := uuid.NewString()
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id,username,password_hash,role)
+		VALUES ($1,'legacy_staff','test-hash','staff')`, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO auth_sessions (id,user_id,refresh_token_hash,expires_at)
+		VALUES ($1,$2,$3,now()+interval '1 day')`, uuid.NewString(), userID, []byte(strings.Repeat("x", 32))); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var revoked bool
+	if err := pool.QueryRow(ctx, "SELECT revoked_at IS NOT NULL FROM auth_sessions WHERE user_id=$1", userID).Scan(&revoked); err != nil || !revoked {
+		t.Fatal("legacy sessions must be revoked on upgrade")
+	}
+	if err := runner.Down(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT revoked_at IS NOT NULL FROM auth_sessions WHERE user_id=$1", userID).Scan(&revoked); err != nil || !revoked {
+		t.Fatal("rollback must not reactivate old sessions")
+	}
 }
 
 func TestFailedMigrationRollsBack(t *testing.T) {
@@ -144,7 +192,7 @@ func TestFailedMigrationRollsBack(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	files["00003_failing.sql"] = &fstest.MapFile{Data: []byte(`-- +goose Up
+	files["99999_failing.sql"] = &fstest.MapFile{Data: []byte(`-- +goose Up
 CREATE TABLE should_rollback (id integer);
 SELECT * FROM deliberately_missing_table;
 -- +goose Down
@@ -165,7 +213,8 @@ DROP TABLE should_rollback;
 		t.Fatal("failed migration left partial schema changes")
 	}
 	var version int
-	if err := pool.QueryRow(ctx, "SELECT max(version_id) FROM goose_db_version").Scan(&version); err != nil || version != 2 {
+	expected := migrations.Versions()
+	if err := pool.QueryRow(ctx, "SELECT max(version_id) FROM goose_db_version").Scan(&version); err != nil || int64(version) != expected[len(expected)-1] {
 		t.Fatal("failed migration advanced the database version")
 	}
 }
@@ -202,7 +251,7 @@ func TestConcurrentMigrators(t *testing.T) {
 		}
 	}
 	status, err := first.Status(ctx)
-	if err != nil || len(status) != 2 {
+	if err != nil || len(status) != len(migrations.Versions()) {
 		t.Fatalf("unexpected status: %+v, %v", status, err)
 	}
 }

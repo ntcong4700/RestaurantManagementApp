@@ -9,6 +9,7 @@ import (
 
 	"restaurant-management-app/internal/platform/migration"
 	"restaurant-management-app/internal/testutil"
+	"restaurant-management-app/migrations"
 )
 
 func TestInvalidCommandsDoNotConnect(t *testing.T) {
@@ -41,7 +42,7 @@ func TestCLIIntegration(t *testing.T) {
 			t.Fatalf("command %v: %v", args, err)
 		}
 		var status []migration.Status
-		if err := json.Unmarshal(out.Bytes(), &status); err != nil || len(status) != 2 {
+		if err := json.Unmarshal(out.Bytes(), &status); err != nil || len(status) != len(migrations.Versions()) {
 			t.Fatalf("command %v returned invalid status: %s", args, &out)
 		}
 	}
