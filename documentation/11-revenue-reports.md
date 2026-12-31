@@ -155,4 +155,5 @@ CI chạy Go tests; binary/PTY smoke là kiểm tra local bổ sung.
 
 Files: `backend/internal/reports/{domain,application,adapters/postgres}/`,
 `backend/internal/transport/http/reports*.go`, `backend/migrations/00009_report_indexes.sql`.
-Tiếp theo: E2E, image, backup/restore và chuẩn bị release theo plan; không tự merge `main`.
+E2E/image/backup/restore có ở [phần 12](12-release-readiness.md); release chờ user duyệt,
+không tự merge `main`.

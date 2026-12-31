@@ -9,6 +9,10 @@ info:
     refresh expiry is absolute, not extended by rotation. Readiness checks
     connectivity and exact migration history without applying schema changes.
     Every response includes X-Request-ID and Cache-Control no-store.
+    Container/backup/restore acceptance checks do not imply production or fiscal compliance.
+externalDocs:
+  description: Operational acceptance, encrypted backup/restore and user approval gates
+  url: https://github.com/ntcong4700/RestaurantManagementApp/blob/dev/documentation/12-release-readiness.md
 servers:
   - url: /api/v1
 paths:

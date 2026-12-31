@@ -172,4 +172,4 @@ token hoặc idempotency key. CI chạy Go tests; binary/PTY smoke là kiểm tr
 
 Files chính: `backend/internal/payments/{domain,application,adapters/postgres}/`,
 `backend/internal/transport/http/payments*.go`, `backend/migrations/00007_payment_idempotency.sql`.
-Refund có ở phần 10, báo cáo ở phần 11; tiếp theo là hoàn thiện vận hành theo plan.
+Refund có ở phần 10, báo cáo ở phần 11, kiểm thử/chuẩn bị release ở phần 12.

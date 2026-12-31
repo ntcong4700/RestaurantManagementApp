@@ -18,7 +18,11 @@ quy định POS/thuế tại Đức.
 - [x] Payment/split thủ công, idempotency và locking.
 - [x] Refund root-only theo allocation, idempotency và ledger bất biến.
 - [x] Báo cáo dòng tiền root-only theo ngày/người thu, Europe/Berlin và DST.
-- [ ] E2E, image, backup/restore và chuẩn bị release.
+- [x] E2E binary/container, non-root image, dev seed, encrypted backup/restore và chuẩn bị release.
+
+**MVP đã triển khai đủ các phần trong plan; chưa duyệt/publish release hoặc deploy
+production.** `main` vẫn chờ người dùng kiểm tra `dev`. Các giới hạn POS/thuế, vận hành
+và checklist phê duyệt ở [phần 12](documentation/12-release-readiness.md).
 
 **Hiện mở health, auth, staff, menu, bàn/phiên, order/close, payment/split, refund
 và báo cáo root-only API.** Code Gin/GORM cũ trong `cmd/config`,
@@ -42,6 +46,7 @@ Xem [documentation/README.md](documentation/README.md):
 9. [Payment/split](documentation/09-payment-split.md).
 10. [Refund lifecycle](documentation/10-refund-lifecycle.md).
 11. [Revenue reports](documentation/11-revenue-reports.md).
+12. [Release readiness, E2E, image, backup/restore](documentation/12-release-readiness.md).
 
 Tài liệu mô tả phần đã chạy/test được và giới hạn hiện tại, không đánh dấu schema
 là API đã hoàn thành.
@@ -51,6 +56,7 @@ là API đã hoàn thành.
 - Go **1.27.5** (pin trong `go.mod` và CI).
 - Docker Engine + Compose v2 nếu chạy PostgreSQL local.
 - PostgreSQL 17; production phải dùng secrets riêng và cấu hình TLS phù hợp.
+- Python 3 cho binary E2E/dev seed; Docker, Bash/GNU tools và GnuPG cho image/restore drill.
 
 ## Chạy local
 
@@ -106,6 +112,7 @@ make vet
 make test
 make test-race
 make build
+make test-scripts
 ```
 
 Integration test chạy với PostgreSQL thật: migrations từ trống/nâng cấp/rollback,
@@ -120,6 +127,19 @@ luôn cấp PostgreSQL service riêng và chạy test với race detector:
 export TEST_DATABASE_URL='postgres://user:password@127.0.0.1:5432/restaurant_test?sslmode=disable'
 make test-integration
 ```
+
+Suite có real-binary E2E qua HTTP + private PTY và restart. Kiểm tra container và
+encrypted restore chạy độc lập trên hai DB/container tạm, không dùng DB người dùng:
+
+```sh
+make image
+make test-release
+```
+
+Runtime image chạy UID/GID 65532, static binaries và readiness probe, không chứa
+shell/source/secrets. Compose app/migrate/admin, safe dev seed, encrypted backup,
+empty-target restore, token revocation và release gates:
+[documentation/12-release-readiness.md](documentation/12-release-readiness.md).
 
 API hiện tại: [`backend/api/openapi.yaml`](backend/api/openapi.yaml).
 Các API nghiệp vụ sẽ được bổ sung hợp đồng trước khi implement từng chức năng.

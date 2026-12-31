@@ -1,4 +1,7 @@
-.PHONY: run build test test-race vet fmt-check db-up db-down test-integration migrate-up migrate-status migrate-down
+.PHONY: run build test test-race vet fmt-check db-up db-down test-integration migrate-up migrate-status migrate-down image test-e2e test-release test-scripts container-up container-migrate container-down seed-dev
+
+APP_IMAGE ?= restaurant-management:dev
+VCS_REF ?= working-tree
 
 run:
 	cd backend && go run ./cmd/server
@@ -7,6 +10,7 @@ build:
 	cd backend && go build -o /dev/null ./cmd/server
 	cd backend && go build -o /dev/null ./cmd/migrate
 	cd backend && go build -o /dev/null ./cmd/admin
+	cd backend && go build -o /dev/null ./cmd/healthcheck
 
 test:
 	cd backend && go test ./...
@@ -18,7 +22,7 @@ vet:
 	cd backend && go vet ./...
 
 fmt-check:
-	@test -z "$$(cd backend && gofmt -l cmd internal migrations)"
+	@test -z "$$(cd backend && gofmt -l cmd internal migrations tests)"
 
 db-up:
 	docker compose --env-file backend/.env up -d --wait postgres
@@ -40,3 +44,29 @@ migrate-status:
 migrate-down:
 	@test "$(ALLOW_DESTRUCTIVE)" = "1" || (echo "Requires ALLOW_DESTRUCTIVE=1; back up the database first"; exit 1)
 	cd backend && go run ./cmd/migrate down --allow-destructive
+
+image:
+	docker build --build-arg VCS_REF="$(VCS_REF)" -f backend/Dockerfile -t "$(APP_IMAGE)" .
+
+test-e2e:
+	@test -n "$$TEST_DATABASE_URL" || (echo "TEST_DATABASE_URL must point to a dedicated test database"; exit 1)
+	cd backend && go test -race -count=1 ./tests/e2e
+
+test-scripts:
+	python3 -m unittest discover -s scripts/tests -v
+	bash -n scripts/backup.sh scripts/restore.sh scripts/lib/pg_client.sh
+
+test-release:
+	python3 scripts/release_smoke.py --image "$(APP_IMAGE)"
+
+container-migrate:
+	docker compose --env-file backend/.env -f compose.yaml -f compose.app.yaml run --rm migrate up
+
+container-up:
+	docker compose --env-file backend/.env -f compose.yaml -f compose.app.yaml up -d --wait app
+
+container-down:
+	docker compose --env-file backend/.env -f compose.yaml -f compose.app.yaml down
+
+seed-dev:
+	python3 scripts/dev_seed.py --allow-dev-seed
