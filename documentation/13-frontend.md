@@ -59,6 +59,13 @@ là HTTP không mã hóa, chỉ dùng với dữ liệu thử.
 - Danh sách bàn và hóa đơn tự cập nhật mỗi 10 giây. Báo cáo chỉ tải khi bấm vì mỗi lần
   xem đều được ghi audit.
 
+## Giao diện
+
+Đỏ sơn mài và vàng cho thương hiệu, xanh ngọc cho nút hành động, đỏ tươi chỉ dùng cho xóa/hủy/hoàn
+tiền. Màu nằm trong `:root` của `src/styles.css`; mỗi danh mục có một trong bốn màu (`data-tone`).
+Tiêu đề dùng Playfair Display, chữ thường Be Vietnam Pro, cả hai có đủ dấu tiếng Việt và tự host.
+Hình tô phở ở `src/Bowl.tsx`; hơi nước đứng yên khi máy bật giảm chuyển động.
+
 ## Kiểm thử
 
 ```sh
@@ -70,7 +77,8 @@ make test-frontend-e2e   # cần Docker và Go
 E2E tự tạo PostgreSQL tạm và server Go thật rồi dọn sạch, không đụng database của bạn.
 Test đi hết một buổi: tạo menu/bàn/nhân viên, đổi mật khẩu tạm, gọi món trên màn hình
 điện thoại, chia bill, mất phản hồi khi thu tiền, hủy, đóng, hoàn, báo cáo, khóa nhân
-viên, token hết hạn. Thêm `--dev` vào `scripts/frontend_e2e.py` để thử với Vite dev.
+viên, token hết hạn. E2E còn mở từng trang ở sáu cỡ màn hình (gồm iPhone 15 Pro Max dọc, ngang và
+phóng to) để bắt phần tử đè nhau hoặc tràn màn hình. Thêm `--dev` vào `scripts/frontend_e2e.py` để thử với Vite dev.
 CI chạy các bước này trong `.github/workflows/frontend.yml`.
 
 ## Giới hạn

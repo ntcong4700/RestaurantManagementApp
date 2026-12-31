@@ -50,7 +50,7 @@ export function MenuAdmin() {
         const own = shown.filter((item) => item.category.id === category.id)
         if (needle && own.length === 0) return null
         return (
-          <section key={category.id} className={category.active ? 'group' : 'group inactive'}>
+          <section key={category.id} className={category.active ? 'group' : 'group inactive'} data-tone={category.position % 4}>
             <header>
               <h2>{category.name}</h2>
               {!category.active && <span className="tag">Not in use</span>}
@@ -63,7 +63,7 @@ export function MenuAdmin() {
               )}
             </header>
             {own.length === 0 ? <p className="muted">No items yet.</p> : (
-              <ul className="rows">
+              <ul className="rows menu-rows">
                 {own.map((item) => (
                   <li key={item.id} className={item.active ? '' : 'inactive'}>
                     <span className="num">{item.menu_number}</span>
