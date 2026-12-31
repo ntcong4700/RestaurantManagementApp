@@ -23,6 +23,8 @@ import (
 	"restaurant-management-app/internal/platform/config"
 	"restaurant-management-app/internal/platform/httpserver"
 	"restaurant-management-app/internal/platform/postgres"
+	reportpostgres "restaurant-management-app/internal/reports/adapters/postgres"
+	reportapp "restaurant-management-app/internal/reports/application"
 	transport "restaurant-management-app/internal/transport/http"
 	userpostgres "restaurant-management-app/internal/users/adapters/postgres"
 	users "restaurant-management-app/internal/users/application"
@@ -68,6 +70,7 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return errors.New("invalid payment configuration")
 	}
+	reports := reportapp.NewService(auth, token.Opaque{}, reportpostgres.NewStore(pool), time.Now)
 	security := transport.NewSecurityLimits()
 	listener, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
@@ -75,7 +78,7 @@ func run(ctx context.Context) error {
 	}
 	server := httpserver.New(cfg.HTTPAddr, transport.NewRouter(func(ctx context.Context) error {
 		return postgres.CheckReady(ctx, pool)
-	}, logger, transport.WithAuth(auth, security), transport.WithStaff(staff, security), transport.WithMenu(menu), transport.WithDining(dining), transport.WithPayments(payments)))
+	}, logger, transport.WithAuth(auth, security), transport.WithStaff(staff, security), transport.WithMenu(menu), transport.WithDining(dining), transport.WithPayments(payments), transport.WithReports(reports)))
 	server.ErrorLog = slog.NewLogLogger(logger.Handler(), slog.LevelError)
 	logger.Info("server starting", "address", listener.Addr().String())
 	if err := httpserver.Serve(ctx, server, listener); err != nil {

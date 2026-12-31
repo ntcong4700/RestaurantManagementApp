@@ -483,6 +483,61 @@ func TestRefundMigrationPreservesPaymentReceiptsAndLedger(t *testing.T) {
 		t.Fatal(err)
 	}
 	check()
+	t.Run("report index preserves financial history and receipts", func(t *testing.T) {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		for _, query := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO refunds (id,payment_id,processed_by,reason,amount_cents) VALUES ($1,$2,$3,'Preserved refund',1299)`, []any{refundID, paymentID, userID}},
+			{`INSERT INTO refund_allocations (id,refund_id,payment_allocation_id,quantity,amount_cents) VALUES ($1,$2,$3,1,1299)`, []any{uuid.NewString(), refundID, allocationID}},
+			{`INSERT INTO idempotency_keys (actor_id,endpoint,key,request_hash,refund_id,response_status,response_body,expires_at)
+				VALUES ($1,'refund-endpoint','refund-key',$2,$3,201,'{}',clock_timestamp()+interval '168 hours')`, []any{userID, make([]byte, 32), refundID}},
+		} {
+			if _, err := tx.Exec(ctx, query.sql, query.args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		checkRefund := func() {
+			t.Helper()
+			var count int
+			if err := pool.QueryRow(ctx, `SELECT count(*) FROM idempotency_keys k JOIN payments p ON p.id=k.payment_id
+				JOIN payment_allocations a ON a.payment_id=p.id
+				WHERE k.key='existing-key' AND k.response_body=$1::jsonb AND k.response_status=201
+				AND p.amount_cents=1299 AND a.quantity=1`, string(body)).Scan(&count); err != nil || count != 1 {
+				t.Fatal("report index migration changed payment ledger/cache")
+			}
+			if err := pool.QueryRow(ctx, `SELECT count(*) FROM refunds r JOIN refund_allocations a ON a.refund_id=r.id
+				JOIN idempotency_keys k ON k.refund_id=r.id
+				WHERE r.id=$1 AND r.amount_cents=1299 AND a.quantity=1 AND k.key='refund-key'
+				AND k.response_status=201 AND k.response_body='{}'::jsonb`, refundID).Scan(&count); err != nil || count != 1 {
+				t.Fatal("report index migration changed refund ledger/cache")
+			}
+		}
+		if _, err := runner.provider.UpTo(ctx, 9); err != nil {
+			t.Fatal(err)
+		}
+		checkRefund()
+		if err := runner.Down(ctx); err != nil {
+			t.Fatal(err)
+		}
+		checkRefund()
+		var index *string
+		if err := pool.QueryRow(ctx, "SELECT to_regclass('payments_created_report_idx')::text").Scan(&index); err != nil || index != nil {
+			t.Fatal("report index rollback did not remove the index")
+		}
+		if _, err := runner.provider.UpTo(ctx, 9); err != nil {
+			t.Fatal(err)
+		}
+		checkRefund()
+	})
 }
 
 func TestFailedMigrationRollsBack(t *testing.T) {

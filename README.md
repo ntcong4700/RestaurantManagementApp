@@ -17,11 +17,11 @@ quy định POS/thuế tại Đức.
 - [x] Order, snapshot giá, hủy phần chưa trả và đóng phiên có điều kiện.
 - [x] Payment/split thủ công, idempotency và locking.
 - [x] Refund root-only theo allocation, idempotency và ledger bất biến.
-- [ ] Báo cáo theo Europe/Berlin.
+- [x] Báo cáo dòng tiền root-only theo ngày/người thu, Europe/Berlin và DST.
 - [ ] E2E, image, backup/restore và chuẩn bị release.
 
-**Hiện mở health, auth, staff, menu, bàn/phiên, order/close và payment/split API**;
-refund root-only đã có; chưa có API report. Code Gin/GORM cũ trong `cmd/config`,
+**Hiện mở health, auth, staff, menu, bàn/phiên, order/close, payment/split, refund
+và báo cáo root-only API.** Code Gin/GORM cũ trong `cmd/config`,
 `internal/{controller,models,router,service}` được giữ để đối chiếu, nhưng
 không được nối vào entrypoint mới vì chưa có phân quyền và chưa đáp ứng plan.
 Không dùng `backend/docker-compose.yml` cũ cho runtime mới.
@@ -41,6 +41,7 @@ Xem [documentation/README.md](documentation/README.md):
 8. [Order lifecycle](documentation/08-order-lifecycle.md).
 9. [Payment/split](documentation/09-payment-split.md).
 10. [Refund lifecycle](documentation/10-refund-lifecycle.md).
+11. [Revenue reports](documentation/11-revenue-reports.md).
 
 Tài liệu mô tả phần đã chạy/test được và giới hạn hiện tại, không đánh dấu schema
 là API đã hoàn thành.
@@ -110,7 +111,7 @@ make build
 Integration test chạy với PostgreSQL thật: migrations từ trống/nâng cấp/rollback,
 concurrent migrators, schema constraints, CLI, readiness, auth/session lifecycle,
 staff/RBAC, menu/search, bàn/mở phiên đồng thời, order snapshot, hủy/đóng, payment/split,
-idempotency, refund root-only, rollback và races thanh toán/hoàn. Local không có
+idempotency, refund root-only, rollback, races thanh toán/hoàn và report/DST/snapshot. Local không có
 `TEST_DATABASE_URL` sẽ skip DB tests; CI
 luôn cấp PostgreSQL service riêng và chạy test với race detector:
 
@@ -197,7 +198,7 @@ Root/staff đã đổi password tạm dùng `GET /api/v1/tables`,
 `POST /api/v1/tables/{id}/sessions` với body `{}`, và `GET /api/v1/sessions/{id}`.
 Availability không nhập trực tiếp; DB bảo vệ tối đa một phiên mở/bàn.
 
-Migration 5 thêm bàn/phiên; binary hiện tại yêu cầu migrations 1–8, không reset auth/menu.
+Migration 5 thêm bàn/phiên; binary hiện tại yêu cầu migrations 1–9, không reset auth/menu.
 Xem [documentation/07-dining-tables-sessions.md](documentation/07-dining-tables-sessions.md).
 
 ## Order và đóng phiên
@@ -239,6 +240,18 @@ Hoàn chỉ ghi nhận thủ công, không chuyển tiền. Không reopen nợ m
 hoàn sau close hoặc khi collector đã disabled. Payment/allocations cũ giữ nguyên.
 Migration 8 giữ payment cache/ledger; down 8 xóa refund history/cache, cần backup/review.
 Hướng dẫn và giới hạn: [documentation/10-refund-lifecycle.md](documentation/10-refund-lifecycle.md).
+
+## Báo cáo root-only
+
+Root dùng `GET /api/v1/reports/revenue/daily?from=2026-03-28&to=2026-03-30`.
+Tối đa 31 ngày local inclusive theo `Europe/Berlin`; có pagination collector và
+tổng toàn kỳ/từng ngày, kể cả staff disabled. Refund ghi vào ngày hoàn và collector
+gốc, không phải root xử lý hoàn; net có thể âm. Đây là dòng tiền ghi nhận, không
+phải doanh thu kế toán/không VAT. Mỗi successful view có audit.
+
+Migration 9 chỉ thêm index, giữ nguyên ledger/cache; tạo index có thể chặn ghi,
+cần review/maintenance khi deploy. Hợp đồng, DST và ví dụ curl:
+[documentation/11-revenue-reports.md](documentation/11-revenue-reports.md).
 
 ## Quy trình Git
 

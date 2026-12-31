@@ -8,13 +8,13 @@ Server tính integer EUR cents từ order snapshot; không nhận số tiền/gi
 
 **Đây chỉ là ghi nhận thủ công**, không charge terminal, không xác minh tiền đã vào
 tài khoản, không lưu dữ liệu thẻ. Refund root-only có ở [phần 10](10-refund-lifecycle.md).
-Chưa có báo cáo, VAT/tip/discount hoặc
+Báo cáo có ở [phần 11](11-revenue-reports.md). Chưa có VAT/tip/discount hoặc
 hóa đơn thuế; chưa khẳng định đáp ứng POS/thuế Đức. Không dùng MVP để vận hành thật.
 
 ## Cấu hình và migration
 
 Export environment như README, chạy `make migrate-up`, `make migrate-status`, `make run`.
-Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7, 8]`; không auto-migrate khi startup.
+Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7, 8, 9]`; không auto-migrate khi startup.
 Migration 7 thêm `idempotency_keys`, index và deferred constraint chống committed
 reservation thiếu receipt; không thay đổi payment/order/auth/menu/bàn hiện có.
 
@@ -89,7 +89,7 @@ Trang rỗng vẫn có total và `items: []`.
 
 Count/page/allocations được đọc dưới shared table/session locks, nhất quán trong
 request; nhiều lần pagination không giữ snapshot dài hạn. Offset cap không phải
-export đầy đủ ledger; chưa có công cụ export/báo cáo.
+export đầy đủ ledger; báo cáo có ở phần 11, chưa có công cụ export.
 
 ### Ví dụ curl
 
@@ -172,4 +172,4 @@ token hoặc idempotency key. CI chạy Go tests; binary/PTY smoke là kiểm tr
 
 Files chính: `backend/internal/payments/{domain,application,adapters/postgres}/`,
 `backend/internal/transport/http/payments*.go`, `backend/migrations/00007_payment_idempotency.sql`.
-Refund có ở phần 10; tiếp theo là báo cáo Europe/Berlin theo plan.
+Refund có ở phần 10, báo cáo ở phần 11; tiếp theo là hoàn thiện vận hành theo plan.
