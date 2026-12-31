@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, fetchAll } from '../api'
 import { addToDraft, editDraft, sendDraft, useDraft, type DraftLine } from '../draft'
 import { describe } from '../errors'
-import { count, fold, itemPrice, money } from '../format'
+import { cardPrice, count, fold, money } from '../format'
 import type { MenuItem, Size } from '../types'
 import { Button, ErrorNote, LoadError, Loading, Modal, Stepper, useToast } from '../ui'
 
@@ -160,7 +160,7 @@ function MenuGrid({ items, disabled, onPick }: { items: MenuItem[]; disabled: bo
           <button type="button" onClick={() => onPick(item)} disabled={disabled}>
             <span className="num">{item.menu_number}</span>
             <strong>{item.name}</strong>
-            <span className={item.sizes.length ? 'small' : 'amount'}>{itemPrice(item)}</span>
+            <span className={item.sizes.length ? 'small' : 'amount'}>{cardPrice(item)}</span>
           </button>
         </li>
       ))}

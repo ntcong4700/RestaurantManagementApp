@@ -53,3 +53,20 @@ func (s *Service) CloseSession(ctx context.Context, access, sessionID string) (d
 	}
 	return s.store.CloseSession(ctx, actor, sessionID, s.currentTime())
 }
+
+// MoveSession seats the guests at another table: the bill moves along unchanged.
+func (s *Service) MoveSession(ctx context.Context, access, sessionID, tableID string) (domain.Session, error) {
+	actor, err := s.authorize(ctx, access, false)
+	if err != nil {
+		return domain.Session{}, err
+	}
+	sessionID, err = domain.NormalizeID(sessionID)
+	if err != nil {
+		return domain.Session{}, err
+	}
+	tableID, err = domain.NormalizeID(tableID)
+	if err != nil {
+		return domain.Session{}, err
+	}
+	return s.store.MoveSession(ctx, actor, sessionID, tableID, s.currentTime())
+}

@@ -24,6 +24,7 @@ type Store interface {
 	GetSession(context.Context, auth.Actor, string, time.Time) (domain.Session, error)
 	AddItem(context.Context, auth.Actor, string, domain.AddItemInput, time.Time) (domain.OrderItem, error)
 	CancelItem(context.Context, auth.Actor, string, string, domain.CancelInput, time.Time) (domain.CancellationResult, error)
+	MoveSession(context.Context, auth.Actor, string, string, time.Time) (domain.Session, error)
 	CloseSession(context.Context, auth.Actor, string, time.Time) (domain.Session, error)
 }
 

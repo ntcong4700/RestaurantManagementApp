@@ -25,6 +25,10 @@ const collisions = (page: Page) => page.evaluate(() => {
     .filter((node) => node.checkVisibility({ visibilityProperty: true }) && node.getClientRects().length && !floats(node))
   const boxes = nodes.map((node) => ({ node, box: node.getBoundingClientRect(), text: `${node.tagName} ${(node.textContent || (node as HTMLInputElement).type || '').trim().slice(0, 30)}` }))
   const found: string[] = []
+  // Words that stick out of their own card or row, even where the page itself still fits.
+  for (const node of document.querySelectorAll('.page :is(button, a, li)')) {
+    if (!scrolls(node) && node.clientWidth && node.scrollWidth > node.clientWidth + 1) found.push(`${node.tagName} ${(node.textContent || '').slice(0, 30)} is wider than its box`)
+  }
   for (const [index, one] of boxes.entries()) {
     if (!scrolls(one.node) && (one.box.right > innerWidth + 1 || one.box.left < -1)) found.push(`${one.text} leaves the screen`)
     for (const other of boxes.slice(index + 1)) {
@@ -251,10 +255,12 @@ test('menu: import JSON, order categories, choose a size', async ({ page }) => {
       { name: 'Main courses', items: [
         { number: '12', name: 'Phở bò', price: 12.99 },
         { number: '15', name: 'Bún bò Huế', sizes: [{ name: 'Klein', price: 9.5 }, { name: 'Groß', price: 12.5 }] },
+        // As on the real menu: many sizes with long names
+        { number: '39', name: 'Süß-Sauer', sizes: ['Mit Tofu', 'Mit Hähnchenfleisch', 'Mit knusprigem Hähnchenfleisch', 'Mit Rindfleisch', 'Mit Ente', 'Mit Garnelen', 'Mit Fisch'].map((name, index) => ({ name, price: 11 + index })) },
       ] },
     ],
   })) })
-  await expect(page.getByText('4 new, 0 changed, 1 unchanged.')).toBeVisible()
+  await expect(page.getByText('5 new, 0 changed, 1 unchanged.')).toBeVisible()
   await shot(page, '09-import')
   await page.getByRole('button', { name: 'Import', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -280,12 +286,18 @@ test('menu: import JSON, order categories, choose a size', async ({ page }) => {
   await page.getByRole('button', { name: 'Table 10 Free' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Open table' }).click()
   await expect(page.locator('.order-entry h2')).toHaveText(['Vorspeisen', 'Main courses', 'Nachtisch'])
-  await expect(page.locator('.menu-grid .num')).toHaveText(['2', '10', '12', '15', '99', 'D1', '90'])
+  await expect(page.locator('.menu-grid .num')).toHaveText(['2', '10', '12', '15', '39', '99', 'D1', '90'])
   await noOverflow(page)
   const search = page.getByRole('searchbox')
+  await expect(page.getByText('from €11.00 · 7 choices')).toBeVisible()
+  await search.fill('39')
+  await search.press('Enter')
+  await expect(page.getByRole('button', { name: 'Mit knusprigem Hähnchenfleisch €13.00' })).toBeInViewport({ ratio: 0.95 })
+  await page.waitForTimeout(400) // let the sheet arrive before the picture
+  await shot(page, '12-choose-size')
+  await page.getByRole('button', { name: 'Close dialog' }).click()
   await search.fill('15')
   await search.press('Enter')
-  await shot(page, '12-choose-size')
   await page.getByRole('button', { name: 'Groß €12.50', exact: true }).click()
   await search.fill('15')
   await search.press('Enter')
@@ -339,9 +351,23 @@ test('menu: import JSON, order categories, choose a size', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Edit item Bún bò Huế' })).toHaveCount(0)
   await nav(page, 'Tables')
   await page.getByRole('link', { name: 'Table 10 Occupied' }).click()
-  await expect(page.locator('.menu-grid .num')).toHaveText(['2', '10', '12', '99', 'D1', '90'])
+  await expect(page.locator('.menu-grid .num')).toHaveText(['2', '10', '12', '39', '99', 'D1', '90'])
   await page.getByRole('button', { name: /^Bill/ }).click()
   await expect(page.locator('.due')).toContainText('€22.00')
+
+  // The guests change tables: the bill goes with them, the old table is free
+  await page.getByRole('button', { name: 'Move to another table' }).click()
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Table 10' })).toHaveCount(0)
+  await page.getByRole('dialog').getByRole('button', { name: 'Table 2', exact: true }).click()
+  await page.waitForTimeout(400)
+  await shot(page, '17-move')
+  await page.getByRole('button', { name: 'Move to Table 2' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Table 2')
+  await expect(page.locator('.due')).toContainText('€22.00')
+  await nav(page, 'Tables')
+  await expect(page.getByRole('button', { name: 'Table 10 Free' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Table 2 Occupied' })).toBeVisible()
 
   // Deleting a category takes its items along
   await nav(page, 'Menu')

@@ -9,7 +9,7 @@ bảng và điện thoại. Tiền hiện dạng `€12.99`, ngày giờ theo ki
 |---|---|---|
 | Đăng nhập, đổi mật khẩu (bắt buộc với mật khẩu tạm) | `/`, `/password` | Tất cả |
 | Danh sách bàn, mở bàn | `/` | Tất cả |
-| Gọi món, hóa đơn, chia bill, thu tiền, đóng bàn | `/sessions/:id` | Tất cả |
+| Gọi món, hóa đơn, chia bill, thu tiền, chuyển bàn, đóng bàn | `/sessions/:id` | Tất cả |
 | Hủy món, hoàn tiền (trong hóa đơn) | `/sessions/:id` | Root |
 | Phiên đã đóng trên thiết bị này | `/history` | Tất cả |
 | Thực đơn, bàn, nhân viên, doanh thu | `/admin/*` | Root |

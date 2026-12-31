@@ -2,7 +2,10 @@ const euro = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR'
 export const money = (cents: number) => euro.format(cents / 100)
 
 export const itemPrice = (item: { price_cents: number; sizes: { name: string; price_cents: number }[] }) =>
-  item.sizes.length ? item.sizes.map((size) => `${size.name} ${money(size.price_cents)}`.replaceAll(' ', '\u00a0')).join(' · ') : money(item.price_cents)
+  item.sizes.length ? item.sizes.map((size) => `${size.name}\u00a0${money(size.price_cents)}`).join(' · ') : money(item.price_cents)
+/** For the small cards of the order page: many sizes are listed only after tapping. */
+export const cardPrice = (item: Parameters<typeof itemPrice>[0]) =>
+  item.sizes.length > 2 ? `from\u00a0${money(Math.min(...item.sizes.map((size) => size.price_cents)))} · ${item.sizes.length}\u00a0choices` : itemPrice(item)
 
 /** Parses "12", "12,5" or "12.50" to cents without floating point. Null if invalid. */
 export function parseMoney(input: string): number | null {

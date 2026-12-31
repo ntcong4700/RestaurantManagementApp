@@ -13,7 +13,7 @@ Không dùng bản hiện tại để vận hành bán hàng thật.
 ## Chạy và nâng cấp
 
 Export environment như README, chạy `make migrate-up`, kiểm tra status rồi
-`make run`. Binary hiện tại yêu cầu schema versions `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]`.
+`make run`. Binary hiện tại yêu cầu schema versions `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]`.
 
 Migration `00005_dining.sql` thêm `restaurant_tables`, `dining_sessions`, indexes
 và triggers giữ invariant/lịch sử. Không reset user, revoke auth sessions hoặc
@@ -33,6 +33,7 @@ Prefix `/api/v1`; bearer access token bắt buộc. Routes:
 | PATCH | `/tables/{id}` | root | `200`, bàn hiện tại |
 | GET | `/tables` | root/staff | `200`, page kèm availability |
 | POST | `/tables/{id}/sessions` | root/staff | `201`, phiên mới |
+| POST | `/sessions/{id}/move` | root/staff | `200`, phiên ở bàn mới |
 | GET | `/sessions/{id}` | root/staff | `200`, metadata + order/totals (phần 08) |
 
 Mọi dining use case yêu cầu hoàn thành forced password change. Body JSON tối
@@ -102,6 +103,14 @@ Open không có idempotency key/grace retry. Timeout sau commit có thể để 
 phiên đã mở dù client chưa nhận response. Khi phiên đó còn open, retry trả `409`; đọc `/tables` lấy
 current_session_id rồi `GET /sessions/{id}`, không tạo/xóa dữ liệu để “thử lại”.
 
+### Chuyển bàn
+
+`POST /sessions/{id}/move` với `{"table_id":"<uuid bàn mới>"}`. Phiên giữ nguyên UUID, món, ghi chú,
+payment và giờ mở; bàn cũ available ngay. `409` nếu phiên đã đóng, vừa được người khác chuyển, hoặc
+bàn mới inactive/đang có khách (không gộp hai bill). Khóa hai bàn theo thứ tự ID rồi mới khóa phiên,
+nên hai lần chuyển ngược chiều không deadlock. Audit: `dining.session_moved`.
+Mất kết nối giữa chừng thì đọc lại phiên để biết đang ở bàn nào.
+
 ### Metadata và lịch sử phiên
 
 Response gồm `id`, `table` (table object), `status`, `opened_by`, `opened_at`,
@@ -114,7 +123,7 @@ snapshot lịch sử**: phiên cũ có thể closed trong khi bàn đã có phi�
 current_session_id khác. opened_by là ID user ổn định, không xóa khi staff bị khóa.
 
 Logout, password reset hoặc khóa tài khoản **không đóng dining session**; nhân
-viên khác/root tiếp tục phục vụ. Không có thao tác chuyển bàn/reopen phiên cũ.
+viên khác/root tiếp tục phục vụ. Phiên cũ không reopen được.
 Sau close hợp lệ (phần 08), phiên mới sẽ có UUID mới; closed session
 không thể bị reopen/retime hoặc đổi table/opener ở DB.
 
@@ -137,7 +146,7 @@ Database có:
 - FK RESTRICT table/opener để không cascade xóa lịch sử.
 - Check trạng thái và closed_at: open phải null; closed không trước opened_at.
 - Insert trigger khóa parent table và từ chối inactive table.
-- Trigger chặn sửa bàn occupied, đổi identity/opener/table của phiên, reopen/
+- Trigger chặn sửa bàn occupied, đổi identity/opener của phiên, đổi bàn của phiên closed hoặc sang bàn inactive, reopen/
   retime phiên closed, và DELETE thường trên bàn/phiên.
 
 Trigger không thay thế quyền DB và không ngăn DBA có DDL/superuser bypass.
