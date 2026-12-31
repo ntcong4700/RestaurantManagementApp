@@ -128,6 +128,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
 
 export const post = <T>(path: string, body: unknown = {}) => api<T>(path, { method: 'POST', body })
 export const patch = <T>(path: string, body: unknown) => api<T>(path, { method: 'PATCH', body })
+export const remove = (path: string) => api<void>(path, { method: 'DELETE' })
 
 export async function fetchAll<T>(path: string): Promise<T[]> {
   const items: T[] = []

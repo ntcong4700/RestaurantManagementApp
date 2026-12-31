@@ -110,7 +110,7 @@ func (s *Store) AddItem(ctx context.Context, actor auth.Actor, sessionID string,
 		var sizes []menu.Size
 		var active, categoryActive bool
 		if err := tx.QueryRow(ctx, `SELECT id,category_id,menu_number,name,price_cents,sizes,currency,active
-			FROM menu_items WHERE `+column+`=$1 FOR SHARE`, identifier).
+			FROM menu_items WHERE `+column+`=$1 AND deleted_at IS NULL FOR SHARE`, identifier).
 			Scan(&item.MenuItemID, &categoryID, &item.MenuNumberSnapshot, &item.NameSnapshot, &item.UnitPriceCents, &sizes, &item.Currency, &active); err != nil {
 			return databaseError(err)
 		}

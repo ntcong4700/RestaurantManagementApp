@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
@@ -217,4 +219,56 @@ func TestMenuImportCreatesUpdatesAndRollsBack(t *testing.T) {
 	}
 	want(post(200, group("Many", many...)), 1, menu.MaxImportItems, 0, 0)
 	post(400, group("Many", append(many, fresh)...))
+}
+
+func TestDeletedItemLeavesTheMenuButNotTheBill(t *testing.T) {
+	o := setupOrder(t)
+	ctx := context.Background()
+	o.add(t, 2)
+	path := "/menu/items/" + o.item.ID
+	router := NewRouter(nil, slog.New(slog.NewTextHandler(io.Discard, nil)), WithMenu(o.menu))
+	for access, status := range map[string]int{"": 401, o.staff.AccessToken: 403} {
+		if res := staffRequest(t, router, "DELETE", path, access, nil); res.Code != status {
+			t.Fatalf("delete guard: %d want %d", res.Code, status)
+		}
+	}
+	if res := staffRequest(t, router, "DELETE", "/menu/items/bad", o.root.AccessToken, nil); res.Code != 400 {
+		t.Fatalf("bad id: %d", res.Code)
+	}
+	if res := staffRequest(t, router, "DELETE", path, o.root.AccessToken, nil); res.Code != 204 || res.Body.Len() != 0 {
+		t.Fatalf("delete: %d %s", res.Code, res.Body)
+	}
+	if res := staffRequest(t, router, "DELETE", path, o.root.AccessToken, nil); res.Code != 404 {
+		t.Fatalf("second delete: %d", res.Code)
+	}
+	on := true
+	if _, err := o.menu.UpdateItem(ctx, o.root.AccessToken, o.item.ID, menu.ItemPatch{Active: &on}); !errors.Is(err, menu.ErrNotFound) {
+		t.Fatal("deleted item could be edited")
+	}
+	page, err := o.menu.ListItems(ctx, o.root.AccessToken, menu.Filter{Limit: 20, Active: "all"})
+	if err != nil || page.Total != 0 {
+		t.Fatalf("deleted item is still listed: %+v %v", page, err)
+	}
+	number := "A01"
+	for _, input := range []domain.AddItemInput{{MenuNumber: &number, Quantity: 1}, {MenuItemID: &o.item.ID, Quantity: 1}} {
+		if _, err := o.dining.AddItem(ctx, o.staff.AccessToken, o.session.ID, input); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("ordered a deleted item: %v", err)
+		}
+	}
+	// The number is free again, by hand or import, and means the new item only.
+	result, err := o.menu.Import(ctx, o.root.AccessToken, []menu.ImportCategory{{Name: "Food", Items: []menu.NewItem{{MenuNumber: number, Name: "New", PriceCents: 500}}}})
+	if err != nil || result.Created != 1 {
+		t.Fatalf("number was not reusable: %+v %v", result, err)
+	}
+	if line := o.add(t, 1); line.NameSnapshot != "New" || line.UnitPriceCents != 500 {
+		t.Fatalf("wrong item ordered: %+v", line)
+	}
+	detail, err := o.dining.GetSession(ctx, o.staff.AccessToken, o.session.ID)
+	if err != nil || detail.Items[0].NameSnapshot != "Original" || detail.Totals.OrderedCents != 2*1299+500 {
+		t.Fatalf("delete changed the bill: %+v %v", detail, err)
+	}
+	var audits int
+	if err := o.f.pool.QueryRow(ctx, "SELECT count(*) FROM audit_logs WHERE action='menu.item_deleted' AND entity_id=$1", o.item.ID).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("audit events: %d %v", audits, err)
+	}
 }
