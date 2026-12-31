@@ -58,7 +58,7 @@ test('one evening: setup, order, split, lost response, cancel, close, refund, re
   await page.getByRole('button', { name: 'I have noted it' }).click()
 
   // Waiter on a phone: forced password change, no admin links
-  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, baseURL: process.env.E2E_BASE_URL })
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, baseURL: process.env.E2E_BASE_URL, ignoreHTTPSErrors: process.env.E2E_SELF_SIGNED === '1' })
   const waiter = await phone.newPage()
   waiter.on('pageerror', (error) => problems.push(error.message))
   const permanent = `new-${temporary}`

@@ -50,6 +50,7 @@ Xem [documentation/README.md](documentation/README.md):
 12. [Release readiness, E2E, image, backup/restore](documentation/12-release-readiness.md).
 13. [Frontend React](documentation/13-frontend.md).
 14. [Docker toàn bộ app](documentation/14-docker.md).
+15. [Đưa lên server](documentation/15-production.md).
 
 Tài liệu mô tả phần đã chạy/test được và giới hạn hiện tại, không đánh dấu schema
 là API đã hoàn thành.
@@ -73,7 +74,8 @@ make docker-up
 make docker-root         # chỉ lần đầu: tạo tài khoản root "owner"
 ```
 
-Mở http://localhost:3000. Chi tiết: [phần 14](documentation/14-docker.md).
+Mở http://localhost:3000. Chi tiết: [phần 14](documentation/14-docker.md). Đưa lên server có
+HTTPS và backup: [phần 15](documentation/15-production.md).
 
 ## Chạy local
 
@@ -121,6 +123,7 @@ server tạo. `SIGINT`/`SIGTERM` chờ request đang chạy tối đa 10 giây r
 | `DATABASE_URL` | Bắt buộc | Chuỗi kết nối PostgreSQL/pgx, secret |
 | `HTTP_ADDR` | `:8080` | Địa chỉ HTTP; local nên đặt `127.0.0.1:8080` |
 | `LOG_LEVEL` | `INFO` | Mức slog, ví dụ DEBUG/INFO/WARN/ERROR |
+| `TRUSTED_PROXIES` | Không có | CIDR của reverse proxy được phép gửi IP client; xem phần 04 |
 | `TEST_DATABASE_URL` | Không có | Database test riêng để bật integration test |
 | `IDEMPOTENCY_RETENTION_HOURS` | `168` | Cửa sổ retry payment/refund, 24–8760 giờ; expiry có thể cho phép thao tác mới |
 | `ARGON2_MEMORY_KIB`, `ARGON2_ITERATIONS`, `ARGON2_PARALLELISM` | `65536`, `3`, `2` | Password adapter của admin CLI và server; xem phần 03/04 |

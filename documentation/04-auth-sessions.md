@@ -117,16 +117,18 @@ Fixed windows, tính cả request thành công:
 | Luồng | Giới hạn |
 |---|---|
 | Login theo peer IP | 30 requests / 15 phút |
-| Login theo username ASCII đã lower | 5 requests / 15 phút, chung cho mọi IP |
+| Login theo username ASCII đã lower + peer IP | 5 requests / 15 phút |
+| Login theo username, chung cho mọi IP | 50 requests / 15 phút |
 | Refresh theo peer IP | 60 requests / phút |
 | Change-password theo peer IP | 10 requests / 15 phút |
 | Change-password theo access-token digest | 5 requests / 15 phút |
 | Password work đồng thời | Tối đa 2 login/change-password/create-staff/reset-staff trong process, dùng shared limits |
 
 Vượt giới hạn trả `429` và `Retry-After`. JSON sai vẫn tiêu thụ IP budget.
-Không tin `X-Forwarded-For`/`Forwarded`; chỉ lấy IP từ TCP peer. Nếu chạy sau
-reverse proxy, các client có thể cùng IP proxy và chia budget; cần thiết kế
-trusted proxy riêng trước deployment nhiều người dùng.
+Mặc định không tin `X-Forwarded-For`/`Forwarded`; chỉ lấy IP từ TCP peer. Khi chạy sau
+reverse proxy, đặt `TRUSTED_PROXIES` là các dải CIDR của proxy (từ /8 trở xuống). Server
+đọc `X-Forwarded-For` từ phải sang trái và lấy địa chỉ đầu tiên không phải proxy, nên
+client không giả được IP. Proxy ngoài cùng phải ghi đè header do client gửi.
 
 Limiter giữ tối đa 10.000 buckets, xóa bucket hết hạn khi có traffic, không tạo
 background goroutine. Key account/token trong limiter được digest, không log.

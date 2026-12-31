@@ -67,7 +67,7 @@ sạch. Cần Node.js và Python 3. CI chạy cùng test này và không push im
 
 ## Giới hạn
 
-- Stack chưa có HTTPS. `WEB_BIND=0.0.0.0` gửi mật khẩu không mã hóa qua mạng, chỉ dùng để
-  thử. Dùng thật cần reverse proxy có chứng chỉ TLS đứng trước `web`.
-- API thấy mọi thiết bị dưới IP của nginx, nên giới hạn đăng nhập theo IP (30 lần/15 phút)
-  tính chung cho cả nhà hàng. Cần hỗ trợ proxy tin cậy ở backend trước khi mở ra Internet.
+- Stack này để chạy trên máy của bạn, chưa có HTTPS. `WEB_BIND=0.0.0.0` gửi mật khẩu không
+  mã hóa qua mạng, chỉ dùng để thử. Dùng thật theo [phần 15](15-production.md).
+- Ở đây API thấy mọi thiết bị dưới cùng một IP nên giới hạn đăng nhập tính chung. Phần 15
+  đã tách theo từng thiết bị.

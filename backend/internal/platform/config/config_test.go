@@ -56,3 +56,23 @@ func TestLoad(t *testing.T) {
 		})
 	}
 }
+
+func TestTrustedProxies(t *testing.T) {
+	load := func(value string) (Config, error) {
+		return Load(func(key string) string {
+			return map[string]string{"DATABASE_URL": "postgres://localhost/db", "TRUSTED_PROXIES": value}[key]
+		})
+	}
+	for _, value := range []string{"secret", "10.0.0.1", "0.0.0.0/0", "::/0", "10.0.0.0/8,"} {
+		if _, err := load(value); err == nil || strings.Contains(err.Error(), "secret") {
+			t.Fatalf("%q: error = %v", value, err)
+		}
+	}
+	cfg, err := load(" 172.30.57.9/24, fd00::/64 ")
+	if err != nil || len(cfg.TrustedProxies) != 2 || cfg.TrustedProxies[0].String() != "172.30.57.0/24" {
+		t.Fatalf("proxies = %v, error = %v", cfg.TrustedProxies, err)
+	}
+	if cfg, err := load(""); err != nil || cfg.TrustedProxies != nil {
+		t.Fatal("no proxy may be trusted by default")
+	}
+}

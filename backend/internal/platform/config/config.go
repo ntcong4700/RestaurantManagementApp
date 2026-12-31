@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ type Config struct {
 	DatabaseURL          string
 	LogLevel             slog.Level
 	IdempotencyRetention time.Duration
+	TrustedProxies       []netip.Prefix
 }
 
 func Load(getenv func(string) string) (Config, error) {
@@ -44,6 +46,16 @@ func Load(getenv func(string) string) (Config, error) {
 			return Config{}, errors.New("IDEMPOTENCY_RETENTION_HOURS must be between 24 and 8760")
 		}
 		cfg.IdempotencyRetention = time.Duration(hours) * time.Hour
+	}
+	if value := strings.TrimSpace(getenv("TRUSTED_PROXIES")); value != "" {
+		for _, part := range strings.Split(value, ",") {
+			prefix, err := netip.ParsePrefix(strings.TrimSpace(part))
+			// A range this wide would let clients choose their own address.
+			if err != nil || prefix.Addr().Is4In6() || prefix.Bits() < 8 {
+				return Config{}, errors.New("TRUSTED_PROXIES must be comma-separated CIDR ranges of /8 or narrower")
+			}
+			cfg.TrustedProxies = append(cfg.TrustedProxies, prefix.Masked())
+		}
 	}
 	return cfg, nil
 }

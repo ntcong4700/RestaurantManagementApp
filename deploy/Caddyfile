@@ -1,0 +1,9 @@
+# HTTPS entry point. Caddy obtains and renews the certificate for DOMAIN and
+# redirects HTTP. It discards X-Forwarded-For sent by clients and writes its own.
+{$DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy web:8080
+}
