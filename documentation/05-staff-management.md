@@ -26,8 +26,8 @@ history, log, ticket hoặc chat.
 
 ## API root-only
 
-Prefix `/api/v1`. Hợp đồng đầy đủ:
-[`backend/api/openapi.yaml`](../backend/api/openapi.yaml).
+Prefix `/api/v1`. Routes và request/response:
+[`backend/internal/transport/http/staff.go`](../backend/internal/transport/http/staff.go).
 
 | Method | Endpoint | Kết quả thành công |
 |---|---|---|

@@ -226,4 +226,4 @@ Trước switch traffic:
 5. Chuyên gia xác minh POS/TSE/thuế/hóa đơn áp dụng tại nơi kinh doanh.
 6. **Chỉ sau user duyệt** mới merge `dev` → `main`, tag/publish image/release hoặc deploy.
 
-Không có migration mới ở phần 12; API contract giữ 0.10.0 và schema versions 1–9.
+Không có migration mới ở phần 12; API không đổi, schema versions 1–9.

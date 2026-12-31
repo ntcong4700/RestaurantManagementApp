@@ -24,8 +24,8 @@ và backup; không tự rollback production. Migrations không chạy trong HTTP
 
 ## API
 
-Prefix `/api/v1`; bearer access token bắt buộc. Hợp đồng:
-[`backend/api/openapi.yaml`](../backend/api/openapi.yaml).
+Prefix `/api/v1`; bearer access token bắt buộc. Routes:
+[`backend/internal/transport/http/dining.go`](../backend/internal/transport/http/dining.go).
 
 | Method | Endpoint | Quyền | Thành công |
 |---|---|---|---|
