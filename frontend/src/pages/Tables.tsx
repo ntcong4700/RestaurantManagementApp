@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { fetchAll, post } from '../api'
+import { Bowl } from '../Bowl'
 import { describe } from '../errors'
 import { tableName } from '../format'
 import type { Session, Table } from '../types'
@@ -26,6 +27,10 @@ export function Tables() {
   const shown = tables.filter((table) => filter === 'all' || table.status === filter)
   return (
     <>
+      <section className="hello" aria-label="Welcome">
+        <Bowl />
+        <p><strong><span lang="vi">Xin chào</span>, {user?.username}!</strong> <span>Welcome to the restaurant. Who is hungry today?</span></p>
+      </section>
       <div className="page-head">
         <h1>Tables</h1>
         <div className="chips" role="group" aria-label="Filter tables">

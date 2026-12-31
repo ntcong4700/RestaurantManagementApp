@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { login, post, setGrant } from '../api'
+import { Bowl } from '../Bowl'
 import { describe } from '../errors'
 import { passwordOk } from '../format'
 import { Button, ErrorNote, Field, useToast } from '../ui'
@@ -25,6 +26,7 @@ export function Login() {
   return (
     <main className="center-page login">
       <h1 className="welcome">
+        <Bowl />
         <span lang="vi">Xin chào</span> <strong>Restaurant</strong>
       </h1>
       <form className="card stack" onSubmit={submit}>
