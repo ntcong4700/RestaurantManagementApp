@@ -24,7 +24,7 @@ Không nhân header amount theo số allocation; không dùng order date hoặc 
 ## Chạy và migration
 
 Theo README: export environment, `make migrate-up`, `make migrate-status`, `make run`.
-Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7, 8, 9]`; không auto-migrate lúc startup.
+Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]`; không auto-migrate lúc startup.
 Migration `00009_report_indexes.sql` thêm index payment `(created_at,collected_by)`
 include amount. Refund time-range index đã có ở version 8.
 

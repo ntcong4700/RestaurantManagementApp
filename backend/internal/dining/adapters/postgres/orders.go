@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -9,6 +10,7 @@ import (
 
 	auth "restaurant-management-app/internal/auth/domain"
 	"restaurant-management-app/internal/dining/domain"
+	menu "restaurant-management-app/internal/menu/domain"
 )
 
 // LockSession acquires table then session locks. All settlement writers must
@@ -105,17 +107,27 @@ func (s *Store) AddItem(ctx context.Context, actor auth.Actor, sessionID string,
 			column, identifier = "menu_number", *input.MenuNumber
 		}
 		var categoryID string
+		var sizes []menu.Size
 		var active, categoryActive bool
-		if err := tx.QueryRow(ctx, `SELECT id,category_id,menu_number,name,price_cents,currency,active
+		if err := tx.QueryRow(ctx, `SELECT id,category_id,menu_number,name,price_cents,sizes,currency,active
 			FROM menu_items WHERE `+column+`=$1 FOR SHARE`, identifier).
-			Scan(&item.MenuItemID, &categoryID, &item.MenuNumberSnapshot, &item.NameSnapshot, &item.UnitPriceCents, &item.Currency, &active); err != nil {
+			Scan(&item.MenuItemID, &categoryID, &item.MenuNumberSnapshot, &item.NameSnapshot, &item.UnitPriceCents, &sizes, &item.Currency, &active); err != nil {
 			return databaseError(err)
 		}
 		if err := tx.QueryRow(ctx, "SELECT active FROM menu_categories WHERE id=$1 FOR SHARE", categoryID).Scan(&categoryActive); err != nil {
 			return databaseError(err)
 		}
-		if !active || !categoryActive {
+		// A missing, unknown or removed size means the menu changed since it was shown.
+		if !active || !categoryActive || (input.Size == nil) != (len(sizes) == 0) {
 			return domain.ErrConflict
+		}
+		if input.Size != nil {
+			at := slices.IndexFunc(sizes, func(size menu.Size) bool { return size.Name == *input.Size })
+			if at < 0 {
+				return domain.ErrConflict
+			}
+			item.NameSnapshot += " (" + sizes[at].Name + ")"
+			item.UnitPriceCents = sizes[at].PriceCents
 		}
 		item.ID, item.SessionID, item.OrderedQty = uuid.NewString(), sessionID, input.Quantity
 		item.CreatedBy, item.CreatedAt = actor.UserID, now

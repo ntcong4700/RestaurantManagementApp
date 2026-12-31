@@ -4,7 +4,6 @@
 
 Giao diện web **tiếng Anh** cho toàn bộ API hiện có, dùng được trên máy tính, máy tính
 bảng và điện thoại. Tiền hiện dạng `€12.99`, ngày giờ theo kiểu Anh, múi giờ Berlin. React 19, TypeScript, Vite, React Router, TanStack Query; CSS thuần.
-Backend không thay đổi.
 
 | Màn hình | Đường dẫn | Quyền |
 |---|---|---|
@@ -40,6 +39,7 @@ là HTTP không mã hóa, chỉ dùng với dữ liệu thử.
 | `src/intent.ts` | Thu/hoàn tiền với `Idempotency-Key`, giữ key khi chưa rõ kết quả |
 | `src/draft.ts` | Món chưa gửi, gửi từng dòng |
 | `src/format.ts` | Tiền (integer cents), ngày Berlin, tìm không dấu |
+| `src/menuFile.ts` | Đọc và kiểm tra file JSON khi import menu |
 | `src/pages/` | Các màn hình |
 | `e2e/app.spec.ts`, `scripts/frontend_e2e.py` | E2E bằng trình duyệt thật |
 
@@ -51,6 +51,7 @@ là HTTP không mã hóa, chỉ dùng với dữ liệu thử.
   thanh toán trước khi thu lại.
 - **Thu tiền** luôn gửi đúng các dòng và số lượng đang hiện, không dùng `pay_all`, để món
   người khác vừa thêm không bị thu ngoài ý muốn. Tối đa 100 dòng mỗi lần theo backend.
+- **Món có size:** bấm món hoặc gõ số rồi Enter sẽ hiện bảng chọn size; Enter lần nữa lấy size đầu.
 - **Gửi món** chưa có idempotency ở API. Dòng bị mất phản hồi được đánh dấu để nhân viên
   đối chiếu hóa đơn; ứng dụng không tự gửi lại.
 - **Token** lưu trong `sessionStorage` của tab: tải lại trang vẫn đăng nhập, đóng tab thì

@@ -3,7 +3,8 @@ import { api, ApiError, fetchAll, getGrant, setGrant } from './api'
 import { addToDraft, draftState, forgetMemory, sendDraft } from './draft'
 import { addDays, businessDate, daysInclusive, fold, moneyInput, parseMoney, passwordOk, randomText, shortDate, tableName } from './format'
 import { readIntent, runIntent } from './intent'
-import type { Grant, MenuItem } from './types'
+import { EXAMPLE, readMenuFile } from './menuFile'
+import type { Category, Grant, MenuItem } from './types'
 
 const grant = (n: number, id = 'u1'): Grant => ({
   access_token: `a${n}`, refresh_token: `r${n}`, access_expires_at: '', refresh_expires_at: '',
@@ -98,6 +99,28 @@ describe('money intents', () => {
   })
 })
 
+describe('menu file', () => {
+  const one = (item: object) => JSON.stringify({ categories: [{ name: 'Food', items: [item] }] })
+  it('reads the example with exact cents and compares it with the menu', () => {
+    const main = { id: 'c', name: 'hauptspeisen', active: true, position: 1 } as Category
+    const soup = { menu_number: '15', name: 'Bún bò Huế', price_cents: 950, category: main, sizes: [{ name: 'Klein', price_cents: 950 }, { name: 'Groß', price_cents: 1250 }] } as MenuItem
+    const file = readMenuFile(`\uFEFF${EXAMPLE}`, [main], [soup])
+    expect(file).toMatchObject({ errors: [], newCategories: ['Vorspeisen', 'Nachtisch'], created: 2, updated: [], unchanged: 1 })
+    expect(file.body.categories[0]?.items).toEqual([{ menu_number: '1', name: 'Frühlingsrollen', price_cents: 550 }])
+    expect(readMenuFile(EXAMPLE, [main], [{ ...soup, sizes: [] }]).updated).toEqual(['15 Bún bò Huế'])
+    expect(readMenuFile(one({ number: 7, name: 'x', price: '19,99' }), [], []).body.categories[0]?.items[0]).toEqual({ menu_number: '7', name: 'x', price_cents: 1999 })
+  })
+  it('explains every problem', () => {
+    for (const bad of ['{', '[]', '{"categories":[]}', one({ number: 'A-1', name: 'x', price: 1 }), one({ number: 1, name: 'x' }),
+      one({ number: 1, name: 'x', price: 1.234 }), one({ number: 1, name: 'x', price: 1, sizes: [] }), one({ number: 1, name: 'x', preis: 1 }),
+      one({ number: 1, name: 'x', sizes: [{ name: 'S', price: 1 }, { name: 's', price: 2 }] })]) {
+      expect(readMenuFile(bad, [], []).errors, bad).not.toEqual([])
+    }
+    const off = { id: 'c', name: 'Food', active: false, position: 1 } as Category
+    expect(readMenuFile(one({ number: 1, name: 'x', price: 1 }), [off], []).errors).toHaveLength(1)
+  })
+})
+
 describe('order draft', () => {
   const item = (id: string) => ({ id, menu_number: id, name: id, price_cents: 100 }) as MenuItem
   beforeEach(() => forgetMemory())
@@ -107,6 +130,14 @@ describe('order draft', () => {
     expect(await sendDraft('s')).toMatchObject({ sent: 2, failed: { id: 'b' } })
     expect(draftState('s')).toMatchObject({ sending: false, lines: [{ id: 'b' }, { id: 'c' }] })
     expect(draftState('s').lines[0]?.unsure).toBeFalsy()
+  })
+  it('keeps sizes of one item apart and sends the chosen size', async () => {
+    const [small, large] = [{ name: 'Klein', price_cents: 950 }, { name: 'Groß', price_cents: 1250 }]
+    for (const size of [small, large, small]) addToDraft('s', item('a'), size)
+    expect(draftState('s').lines).toMatchObject([{ name: 'a (Klein)', price: 950, quantity: 2 }, { name: 'a (Groß)', price: 1250, quantity: 1 }])
+    fetchMock.mockImplementation(async () => json(201, {}))
+    await sendDraft('s')
+    expect(JSON.parse(String(fetchMock.mock.calls[1]![1]!.body))).toEqual({ menu_item_id: 'a', size: 'Groß', quantity: 1 })
   })
   it('never silently resends a line interrupted by a reload or lost response', async () => {
     addToDraft('s', item('a'))
