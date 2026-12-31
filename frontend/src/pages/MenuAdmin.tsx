@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { fetchAll, patch, post, remove } from '../api'
 import { describe } from '../errors'
-import { fold, itemPrice, moneyInput, parseMoney } from '../format'
+import { count, fold, itemPrice, moneyInput, parseMoney } from '../format'
 import type { Category, MenuItem, Size } from '../types'
 import { Button, ErrorNote, Field, LoadError, Loading, Modal, useToast } from '../ui'
 import { MenuImport } from './MenuImport'
@@ -79,7 +79,7 @@ export function MenuAdmin() {
       })}
       {editing?.kind === 'item' && <ItemForm item={editing.item} categories={categories.data} onClose={() => setEditing(null)} />}
       {editing?.kind === 'import' && <MenuImport categories={categories.data} items={items.data} onClose={() => setEditing(null)} />}
-      {editing?.kind === 'category' && <CategoryForm category={editing.category} onClose={() => setEditing(null)} />}
+      {editing?.kind === 'category' && <CategoryForm category={editing.category} items={items.data.filter((item) => item.category.id === editing.category?.id).length} onClose={() => setEditing(null)} />}
     </>
   )
 }
@@ -105,8 +105,9 @@ function useSave(onClose: () => void, conflict: string) {
   return { error, setError, busy, save }
 }
 
-function CategoryForm({ category, onClose }: { category: Category | null; onClose: () => void }) {
-  const { error, busy, save } = useSave(onClose, 'The category could not be saved because it was just changed.')
+function CategoryForm({ category, items, onClose }: { category: Category | null; items: number; onClose: () => void }) {
+  const [deleting, setDeleting] = useState(false)
+  const { error, setError, busy, save } = useSave(onClose, 'The category or its items were just changed. Check them and try again.')
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -117,6 +118,23 @@ function CategoryForm({ category, onClose }: { category: Category | null; onClos
     if (Object.keys(change).length === 0) return onClose()
     void save(() => patch(`/menu/categories/${category.id}`, change), 'Category saved.')
   }
+  if (category && deleting) {
+    return (
+      <Modal title={`Delete ${category.name}?`} onClose={onClose} locked={busy}>
+        {items > 0
+          ? <p><strong>{count(items, 'item')} in this category will be deleted too.</strong> This cannot be undone. Bills and revenue stay as they are, and the item numbers can be used again.</p>
+          : <p>This category has no items. Deleting it cannot be undone.</p>}
+        {items > 0 && <p className="muted">To keep an item, move it to another category first. To hide the category for now, turn off “In use”.</p>}
+        <ErrorNote>{error}</ErrorNote>
+        <div className="actions">
+          <Button onClick={() => { setError(''); setDeleting(false) }} disabled={busy}>Back</Button>
+          <Button tone="danger" busy={busy} onClick={() => void save(() => remove(`/menu/categories/${category.id}?items=${items}`), `Category ${category.name} deleted.`)}>
+            {items > 0 ? `Delete category and ${count(items, 'item')}` : 'Delete category'}
+          </Button>
+        </div>
+      </Modal>
+    )
+  }
   return (
     <Modal title={category ? 'Edit category' : 'Add category'} onClose={onClose} locked={busy}>
       <form className="stack" onSubmit={submit}>
@@ -124,6 +142,7 @@ function CategoryForm({ category, onClose }: { category: Category | null; onClos
         {category && <label className="check"><input type="checkbox" name="active" defaultChecked={category.active} /> In use</label>}
         <ErrorNote>{error}</ErrorNote>
         <div className="actions">
+          {category && <Button tone="quiet" className="delete" onClick={() => { setError(''); setDeleting(true) }} disabled={busy}>Delete…</Button>}
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
           <Button tone="primary" type="submit" busy={busy}>{category ? 'Save' : 'Add category'}</Button>
         </div>

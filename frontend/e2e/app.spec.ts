@@ -272,4 +272,17 @@ test('menu: import JSON, order categories, choose a size', async ({ page }) => {
   await expect(page.locator('.menu-grid .num')).toHaveText(['2', '10', '12', '99', 'D1', '90'])
   await page.getByRole('button', { name: /^Bill/ }).click()
   await expect(page.locator('.due')).toContainText('€22.00')
+
+  // Deleting a category takes its items along
+  await nav(page, 'Menu')
+  await page.getByRole('button', { name: 'Edit category Vorspeisen' }).click()
+  await page.getByRole('button', { name: 'Delete…' }).click()
+  await shot(page, '15-delete-category')
+  await page.getByRole('button', { name: 'Delete category and 2 items' }).click()
+  await expect(page.locator('h2')).toHaveText(['Main courses', 'Nachtisch'])
+  await expect(page.getByText('Frühlingsrollen')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('heading', { name: 'Xin chào Restaurant' })).toBeVisible()
+  await noOverflow(page)
+  await shot(page, '16-phone-login')
 })

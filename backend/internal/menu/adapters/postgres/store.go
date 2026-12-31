@@ -97,7 +97,7 @@ func (s *Store) CreateCategory(ctx context.Context, actor auth.Actor, name strin
 // insertCategory adds the category at the end of the menu.
 func insertCategory(ctx context.Context, tx pgx.Tx, actorID, name string, now time.Time) (domain.Category, error) {
 	category, err := readCategory(tx.QueryRow(ctx, `INSERT INTO menu_categories (id,name,position,created_at)
-		VALUES ($1,$2,(SELECT coalesce(max(position),0)+1 FROM menu_categories),$3)
+		VALUES ($1,$2,(SELECT coalesce(max(position),0)+1 FROM menu_categories WHERE deleted_at IS NULL),$3)
 		RETURNING id,name,active,position,created_at`, uuid.NewString(), name, now))
 	if err != nil {
 		return category, err
@@ -108,7 +108,7 @@ func insertCategory(ctx context.Context, tx pgx.Tx, actorID, name string, now ti
 // moveCategory puts the category at a place (from 1) and renumbers the menu without gaps.
 // Menu writes are serialized by the root lock, so concurrent moves cannot interleave.
 func moveCategory(ctx context.Context, tx pgx.Tx, id string, place int) (int, error) {
-	rows, err := tx.Query(ctx, `SELECT id::text FROM menu_categories WHERE id<>$1 ORDER BY position,name COLLATE "C",id`, id)
+	rows, err := tx.Query(ctx, `SELECT id::text FROM menu_categories WHERE id<>$1 AND deleted_at IS NULL ORDER BY position,name COLLATE "C",id`, id)
 	if err != nil {
 		return 0, databaseError(err)
 	}
@@ -128,7 +128,7 @@ func moveCategory(ctx context.Context, tx pgx.Tx, id string, place int) (int, er
 func (s *Store) UpdateCategory(ctx context.Context, actor auth.Actor, id string, patch domain.CategoryPatch, now time.Time) (domain.Category, error) {
 	var category domain.Category
 	err := s.transaction(ctx, actor, now, true, true, func(tx pgx.Tx) error {
-		current, err := readCategory(tx.QueryRow(ctx, "SELECT id,name,active,position,created_at FROM menu_categories WHERE id=$1 FOR UPDATE", id))
+		current, err := readCategory(tx.QueryRow(ctx, "SELECT id,name,active,position,created_at FROM menu_categories WHERE id=$1 AND deleted_at IS NULL FOR UPDATE", id))
 		if err != nil {
 			return err
 		}
@@ -155,13 +155,44 @@ func (s *Store) UpdateCategory(ctx context.Context, actor auth.Actor, id string,
 	return category, err
 }
 
+func (s *Store) DeleteCategory(ctx context.Context, actor auth.Actor, id string, items int, now time.Time) error {
+	return s.transaction(ctx, actor, now, true, true, func(tx pgx.Tx) error {
+		// Items before category: the same lock order as adding an item to a bill.
+		rows, err := tx.Query(ctx, `UPDATE menu_items SET active=false,deleted_at=$1
+			WHERE category_id=$2 AND deleted_at IS NULL RETURNING id::text`, now, id)
+		if err != nil {
+			return databaseError(err)
+		}
+		deleted, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return databaseError(err)
+		}
+		result, err := tx.Exec(ctx, "UPDATE menu_categories SET active=false,deleted_at=$1 WHERE id=$2 AND deleted_at IS NULL", now, id)
+		if err != nil {
+			return databaseError(err)
+		}
+		if result.RowsAffected() == 0 {
+			return domain.ErrNotFound
+		}
+		if len(deleted) != items {
+			return domain.ErrConflict
+		}
+		for _, itemID := range deleted {
+			if err := audit(ctx, tx, actor.UserID, "menu.item_deleted", "menu_item", itemID, now); err != nil {
+				return err
+			}
+		}
+		return audit(ctx, tx, actor.UserID, "menu.category_deleted", "menu_category", id, now)
+	})
+}
+
 func (s *Store) ListCategories(ctx context.Context, actor auth.Actor, filter domain.Filter, now time.Time) (domain.CategoryPage, error) {
 	page := domain.CategoryPage{Items: []domain.Category{}, Limit: filter.Limit, Offset: filter.Offset}
 	err := s.transaction(ctx, actor, now, filter.Administrative(), false, func(tx pgx.Tx) error {
 		// Count and page use one statement/snapshot, including an empty far page.
 		rows, err := tx.Query(ctx, `WITH filtered AS MATERIALIZED (
 			SELECT id,name,active,position,created_at FROM menu_categories
-			WHERE $1='all' OR ($1='true' AND active) OR ($1='false' AND NOT active)
+			WHERE deleted_at IS NULL AND ($1='all' OR ($1='true' AND active) OR ($1='false' AND NOT active))
 		), page AS (
 			SELECT * FROM filtered ORDER BY position,name COLLATE "C",id LIMIT $2 OFFSET $3
 		) SELECT totals.total,p.id,p.name,p.active,p.position,p.created_at
@@ -206,7 +237,7 @@ func readItem(row pgx.Row) (domain.Item, error) {
 func (s *Store) CreateItem(ctx context.Context, actor auth.Actor, input domain.NewItem, now time.Time) (domain.Item, error) {
 	var item domain.Item
 	err := s.transaction(ctx, actor, now, true, true, func(tx pgx.Tx) error {
-		category, err := readCategory(tx.QueryRow(ctx, "SELECT id,name,active,position,created_at FROM menu_categories WHERE id=$1 FOR SHARE", input.CategoryID))
+		category, err := readCategory(tx.QueryRow(ctx, "SELECT id,name,active,position,created_at FROM menu_categories WHERE id=$1 AND deleted_at IS NULL FOR SHARE", input.CategoryID))
 		if err != nil {
 			return err
 		}
@@ -246,7 +277,7 @@ func (s *Store) Import(ctx context.Context, actor auth.Actor, input []domain.Imp
 	var result domain.ImportResult
 	err := s.transaction(ctx, actor, now, true, true, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id,name,active,position,created_at FROM menu_categories
-			ORDER BY active DESC,position,name COLLATE "C",id FOR SHARE`)
+			WHERE deleted_at IS NULL ORDER BY active DESC,position,name COLLATE "C",id FOR SHARE`)
 		if err != nil {
 			return databaseError(err)
 		}
@@ -334,7 +365,7 @@ func (s *Store) UpdateItem(ctx context.Context, actor auth.Actor, id string, pat
 				categoryID = *patch.CategoryID
 			}
 			item.Category, err = readCategory(tx.QueryRow(ctx,
-				"SELECT id,name,active,position,created_at FROM menu_categories WHERE id=$1 FOR SHARE", categoryID))
+				"SELECT id,name,active,position,created_at FROM menu_categories WHERE id=$1 AND deleted_at IS NULL FOR SHARE", categoryID))
 			if err != nil {
 				return err
 			}
