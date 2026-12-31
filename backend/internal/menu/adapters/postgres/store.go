@@ -192,7 +192,7 @@ func (s *Store) ListCategories(ctx context.Context, actor auth.Actor, filter dom
 }
 
 const itemSelect = `SELECT i.id,i.menu_number,i.name,i.price_cents,i.sizes,i.currency,i.active,i.created_at,
-	c.id,c.name,c.active,c.position,c.created_at FROM menu_items i JOIN menu_categories c ON c.id=i.category_id WHERE `
+	c.id,c.name,c.active,c.position,c.created_at FROM menu_items i JOIN menu_categories c ON c.id=i.category_id WHERE i.deleted_at IS NULL AND `
 
 func readItem(row pgx.Row) (domain.Item, error) {
 	var item domain.Item
@@ -350,6 +350,19 @@ func (s *Store) UpdateItem(ctx context.Context, actor auth.Actor, id string, pat
 	return item, err
 }
 
+func (s *Store) DeleteItem(ctx context.Context, actor auth.Actor, id string, now time.Time) error {
+	return s.transaction(ctx, actor, now, true, true, func(tx pgx.Tx) error {
+		result, err := tx.Exec(ctx, "UPDATE menu_items SET active=false,deleted_at=$1 WHERE id=$2 AND deleted_at IS NULL", now, id)
+		if err != nil {
+			return databaseError(err)
+		}
+		if result.RowsAffected() == 0 {
+			return domain.ErrNotFound
+		}
+		return audit(ctx, tx, actor.UserID, "menu.item_deleted", "menu_item", id, now)
+	})
+}
+
 func (s *Store) ListItems(ctx context.Context, actor auth.Actor, filter domain.Filter, now time.Time) (domain.ItemPage, error) {
 	page := domain.ItemPage{Items: []domain.Item{}, Limit: filter.Limit, Offset: filter.Offset}
 	err := s.transaction(ctx, actor, now, filter.Administrative(), false, func(tx pgx.Tx) error {
@@ -358,7 +371,7 @@ func (s *Store) ListItems(ctx context.Context, actor auth.Actor, filter domain.F
 			c.id AS category_id,c.name AS category_name,c.active AS category_active,c.position AS category_position,c.created_at AS category_created_at,
 			CASE WHEN i.menu_number=upper($2) THEN 0 ELSE 1 END AS rank
 			FROM menu_items i JOIN menu_categories c ON c.id=i.category_id
-			WHERE ($1='all' OR ($1='true' AND i.active AND c.active) OR ($1='false' AND NOT i.active))
+			WHERE i.deleted_at IS NULL AND ($1='all' OR ($1='true' AND i.active AND c.active) OR ($1='false' AND NOT i.active))
 			AND ($2='' OR i.menu_number=upper($2) OR strpos(lower(i.name),lower($2))>0)
 			AND ($3='' OR i.menu_number=$3) AND ($4='' OR i.category_id::text=$4)
 		), sorted AS (

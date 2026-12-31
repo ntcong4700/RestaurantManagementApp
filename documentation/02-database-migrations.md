@@ -28,6 +28,8 @@ Migration `00009_report_indexes.sql` ở [phần 11](11-revenue-reports.md) ch�
 index phục vụ report; up/down không sửa financial rows hoặc cache.
 Migration `00010_menu_sizes_order.sql` ở [phần 06](06-menu-management.md) thêm thứ tự danh mục
 và size món; giữ menu/order hiện có. Down 10 xóa size và thứ tự, bill cũ vẫn giữ nguyên.
+Migration `00011_menu_item_delete.sql` thêm xóa mềm món và cho dùng lại số món đã xóa. Down 11
+đưa món đã xóa về "ngừng bán", và dừng lại nếu số của món đó đã được dùng cho món khác.
 Không seed user, password mặc định hoặc root. Bootstrap root qua CLI kín được
 triển khai ở [phần 03](03-root-bootstrap.md); schema trước bootstrap có thể có **0 root**, nhưng không thể có
 hơn **1 root hoạt động**.
