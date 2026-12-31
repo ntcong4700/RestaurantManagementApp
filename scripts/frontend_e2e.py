@@ -1,4 +1,7 @@
-"""Browser acceptance test: real UI build, real Go server, disposable PostgreSQL (Docker)."""
+"""Browser acceptance test: real UI, real Go server, disposable PostgreSQL (Docker).
+
+--docker runs the shipped images through the project's own Compose files instead.
+"""
 import argparse
 import os
 from pathlib import Path
@@ -9,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 
 from smoke_workflow import API, Failure, bootstrap, require, run_private
@@ -34,10 +38,75 @@ def stop(process):
         process.wait()
 
 
+def playwright(base, username, password):
+    env = dict(os.environ, E2E_BASE_URL=base, E2E_USERNAME=username, E2E_PASSWORD=password)
+    return subprocess.run(["node", "node_modules/@playwright/test/cli.js", "test"], cwd=FRONTEND, env=env).returncode
+
+
+def fetch(url):
+    try:
+        response = urllib.request.urlopen(url, timeout=5)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        return response.status, response.headers, response.read()
+
+
+def docker_stack():
+    project = "rma-ui-" + secrets.token_hex(5)
+    username, password, db_password = "ui_owner", secrets.token_urlsafe(24), secrets.token_hex(24)
+    env = dict(os.environ, POSTGRES_USER="restaurant_test", POSTGRES_DB="restaurant_ui", POSTGRES_PASSWORD=db_password,
+               APP_DATABASE_URL="postgres://restaurant_test:" + db_password + "@postgres:5432/restaurant_ui?sslmode=disable",
+               POSTGRES_PORT="0", APP_PORT="0", WEB_PORT="0", WEB_BIND="127.0.0.1",
+               APP_IMAGE=project + "-app", WEB_IMAGE=project + "-web")
+    compose = ["docker", "compose", "--env-file", os.devnull, "-p", project, "-f", "compose.yaml", "-f", "compose.app.yaml"]
+
+    def run(*args):
+        subprocess.run(compose + list(args), cwd=ROOT, env=env, check=True)
+
+    try:
+        run("build", "--quiet", "app", "web")
+        run("up", "-d", "--wait", "postgres")
+        run("run", "--rm", "migrate", "up")
+        os.chdir(ROOT)
+        bootstrap(compose + ["run", "--rm", "admin", "bootstrap-root", "--username", username], password, env)
+        run("up", "-d", "--wait", "app", "web")
+        base = "http://" + run_private(compose + ["port", "web", "8080"], env=env).decode().strip()
+
+        status, headers, page = fetch(base + "/admin/reports")
+        require(status == 200 and b'id="root"' in page, "Deep links must return the UI")
+        require(headers["Cache-Control"] == "no-cache" and "script-src 'self'" in headers["Content-Security-Policy"],
+                "UI page headers are wrong")
+        asset = page.decode().split('src="/assets/')[1].split('"')[0]
+        status, headers, _ = fetch(base + "/assets/" + asset)
+        require(status == 200 and "immutable" in headers["Cache-Control"], "Assets must be cacheable")
+        require(fetch(base + "/assets/missing.js")[0] == 404, "Missing assets must be 404")
+        status, headers, _ = fetch(base + "/api/v1/tables")
+        require(status == 401 and headers.get_all("Cache-Control") == ["no-store"], "API must pass through unchanged")
+
+        code = playwright(base, username, password)
+        # The UI must find a recreated backend without being restarted itself.
+        run("up", "-d", "--wait", "--force-recreate", "--no-deps", "app")
+        deadline = time.monotonic() + 30
+        while fetch(base + "/api/v1/health/ready")[0] != 200:
+            require(time.monotonic() < deadline, "UI lost the backend after it was recreated")
+            time.sleep(0.5)
+        logs = run_private(compose + ["logs", "--no-color", "web", "app"], env=env)
+        require(password.encode() not in logs and b"from=" not in logs, "Private data leaked into container logs")
+        return code
+    finally:
+        quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        subprocess.run(compose + ["down", "--volumes", "--remove-orphans"], cwd=ROOT, env=env, **quiet)
+        subprocess.run(["docker", "image", "rm", env["APP_IMAGE"], env["WEB_IMAGE"]], **quiet)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dev", action="store_true", help="test the Vite dev server instead of the production build")
+    parser.add_argument("--docker", action="store_true", help="test the full Compose stack")
     args = parser.parse_args()
+    if args.docker:
+        return docker_stack()
     name = "rma-ui-" + secrets.token_hex(5)
     username, password = "ui_owner", secrets.token_urlsafe(24)
     db_password = secrets.token_hex(24)
@@ -71,8 +140,7 @@ def main():
             API("http://" + env["HTTP_ADDR"]).wait_ready()
 
             base = "http://127.0.0.1:" + str(free_port())
-            node_env = dict(os.environ, API_PROXY_TARGET="http://" + env["HTTP_ADDR"], E2E_BASE_URL=base,
-                            E2E_USERNAME=username, E2E_PASSWORD=password)
+            node_env = dict(os.environ, API_PROXY_TARGET="http://" + env["HTTP_ADDR"])
             preview = subprocess.Popen(["node", "node_modules/vite/bin/vite.js", "dev" if args.dev else "preview", "--host", "127.0.0.1",
                                         "--port", base.rsplit(":", 1)[1]], cwd=FRONTEND, env=node_env, stdout=subprocess.DEVNULL)
             deadline = time.monotonic() + 30
@@ -83,7 +151,7 @@ def main():
                 except OSError:
                     require(time.monotonic() < deadline and preview.poll() is None, "Frontend preview did not start")
                     time.sleep(0.2)
-            return subprocess.run(["node", "node_modules/@playwright/test/cli.js", "test"], cwd=FRONTEND, env=node_env).returncode
+            return playwright(base, username, password)
         finally:
             stop(preview)
             stop(server)

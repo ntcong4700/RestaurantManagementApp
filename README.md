@@ -49,6 +49,7 @@ Xem [documentation/README.md](documentation/README.md):
 11. [Revenue reports](documentation/11-revenue-reports.md).
 12. [Release readiness, E2E, image, backup/restore](documentation/12-release-readiness.md).
 13. [Frontend React](documentation/13-frontend.md).
+14. [Docker toàn bộ app](documentation/14-docker.md).
 
 Tài liệu mô tả phần đã chạy/test được và giới hạn hiện tại, không đánh dấu schema
 là API đã hoàn thành.
@@ -60,6 +61,19 @@ là API đã hoàn thành.
 - PostgreSQL 17; production phải dùng secrets riêng và cấu hình TLS phù hợp.
 - Node.js 22.12+ cho frontend.
 - Python 3 cho binary E2E/dev seed; Docker, Bash/GNU tools và GnuPG cho image/restore drill.
+
+## Chạy bằng Docker
+
+Chỉ cần Docker Compose v2 và `make`:
+
+```sh
+cp backend/.env.example backend/.env
+# Đổi mật khẩu ở POSTGRES_PASSWORD, DATABASE_URL và APP_DATABASE_URL cho khớp nhau.
+make docker-up
+make docker-root         # chỉ lần đầu: tạo tài khoản root "owner"
+```
+
+Mở http://localhost:3000. Chi tiết: [phần 14](documentation/14-docker.md).
 
 ## Chạy local
 
