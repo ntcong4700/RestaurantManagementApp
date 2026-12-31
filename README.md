@@ -259,7 +259,7 @@ Root/staff đã đổi password tạm dùng `GET /api/v1/tables`,
 `POST /api/v1/tables/{id}/sessions` với body `{}`, và `GET /api/v1/sessions/{id}`.
 Availability không nhập trực tiếp; DB bảo vệ tối đa một phiên mở/bàn.
 
-Migration 5 thêm bàn/phiên; binary hiện tại yêu cầu migrations 1–10, không reset auth/menu.
+Migration 5 thêm bàn/phiên; binary hiện tại yêu cầu migrations 1–11, không reset auth/menu.
 Xem [documentation/07-dining-tables-sessions.md](documentation/07-dining-tables-sessions.md).
 
 ## Order và đóng phiên

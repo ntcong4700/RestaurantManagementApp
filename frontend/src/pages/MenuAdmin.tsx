@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { fetchAll, patch, post } from '../api'
+import { fetchAll, patch, post, remove } from '../api'
 import { describe } from '../errors'
 import { fold, itemPrice, moneyInput, parseMoney } from '../format'
 import type { Category, MenuItem, Size } from '../types'
@@ -136,6 +136,7 @@ function ItemForm({ item, categories, onClose }: { item: MenuItem | null; catego
   const { error, setError, busy, save } = useSave(onClose, 'That number is already taken (possibly by an item no longer on sale), or the category is not in use.')
   const selectId = useId()
   const nextKey = useRef(0)
+  const [deleting, setDeleting] = useState(false)
   const row = (size?: Size) => ({ key: nextKey.current++, name: size?.name ?? '', price: size ? moneyInput(size.price_cents) : '' })
   const [rows, setRows] = useState(() => (item?.sizes ?? []).map(row))
   const edit = (key: number, change: { name?: string; price?: string }) =>
@@ -169,6 +170,19 @@ function ItemForm({ item, categories, onClose }: { item: MenuItem | null; catego
     if (Object.keys(change).length === 0) return onClose()
     void save(() => patch(`/menu/items/${item.id}`, change), 'Item saved.')
   }
+  if (item && deleting) {
+    return (
+      <Modal title={`Delete ${item.menu_number} ${item.name}?`} onClose={onClose} locked={busy}>
+        <p>The item disappears from the menu and cannot be restored. Bills and revenue stay as they are, and the number {item.menu_number} can be used again.</p>
+        <p className="muted">Only sold out for now? Go back and turn off “On sale” instead.</p>
+        <ErrorNote>{error}</ErrorNote>
+        <div className="actions">
+          <Button onClick={() => { setError(''); setDeleting(false) }} disabled={busy}>Back</Button>
+          <Button tone="danger" busy={busy} onClick={() => void save(() => remove(`/menu/items/${item.id}`), `${item.name} deleted.`)}>Delete item</Button>
+        </div>
+      </Modal>
+    )
+  }
   return (
     <Modal title={item ? `Edit item ${item.menu_number}` : 'Add item'} onClose={onClose} locked={busy}>
       <form className="stack" onSubmit={submit}>
@@ -201,6 +215,7 @@ function ItemForm({ item, categories, onClose }: { item: MenuItem | null; catego
         {item && <label className="check"><input type="checkbox" name="active" defaultChecked={item.active} /> On sale</label>}
         <ErrorNote>{error}</ErrorNote>
         <div className="actions">
+          {item && <Button tone="quiet" className="delete" onClick={() => { setError(''); setDeleting(true) }} disabled={busy}>Delete…</Button>}
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
           <Button tone="primary" type="submit" busy={busy}>{item ? 'Save' : 'Add item'}</Button>
         </div>

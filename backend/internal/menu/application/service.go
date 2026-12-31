@@ -22,6 +22,7 @@ type Store interface {
 	ListCategories(context.Context, auth.Actor, domain.Filter, time.Time) (domain.CategoryPage, error)
 	CreateItem(context.Context, auth.Actor, domain.NewItem, time.Time) (domain.Item, error)
 	UpdateItem(context.Context, auth.Actor, string, domain.ItemPatch, time.Time) (domain.Item, error)
+	DeleteItem(context.Context, auth.Actor, string, time.Time) error
 	ListItems(context.Context, auth.Actor, domain.Filter, time.Time) (domain.ItemPage, error)
 	Import(context.Context, auth.Actor, []domain.ImportCategory, time.Time) (domain.ImportResult, error)
 }
@@ -125,6 +126,19 @@ func (s *Service) UpdateItem(ctx context.Context, access, id string, patch domai
 		return domain.Item{}, err
 	}
 	return s.store.UpdateItem(ctx, actor, id, patch, s.currentTime())
+}
+
+// DeleteItem removes an item from the menu for good; bills that contain it do not change.
+func (s *Service) DeleteItem(ctx context.Context, access, id string) error {
+	actor, err := s.authorize(ctx, access, true)
+	if err != nil {
+		return err
+	}
+	id, err = domain.NormalizeID(id)
+	if err != nil {
+		return err
+	}
+	return s.store.DeleteItem(ctx, actor, id, s.currentTime())
 }
 
 // Import adds or updates items by number, all or nothing. Items not listed stay as they are.

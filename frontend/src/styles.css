@@ -66,6 +66,7 @@ h3 { font-size: 1rem; }
 .btn-danger { background: var(--red); border-color: var(--red); color: #fff; }
 .btn-danger:hover:not(:disabled) { background: #8f1d17; border-color: #8f1d17; }
 .btn-quiet { background: transparent; border-color: transparent; color: var(--green); }
+.btn.delete { margin-right: auto; color: var(--red); }
 .btn:disabled { opacity: .5; }
 .wide { width: 100%; min-height: 52px; font-size: 1.0625rem; }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }

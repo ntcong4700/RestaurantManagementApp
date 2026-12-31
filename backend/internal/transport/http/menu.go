@@ -22,6 +22,7 @@ type MenuUseCases interface {
 	ListCategories(context.Context, string, domain.Filter) (domain.CategoryPage, error)
 	CreateItem(context.Context, string, domain.NewItem) (domain.Item, error)
 	UpdateItem(context.Context, string, string, domain.ItemPatch) (domain.Item, error)
+	DeleteItem(context.Context, string, string) error
 	ListItems(context.Context, string, domain.Filter) (domain.ItemPage, error)
 	Import(context.Context, string, []domain.ImportCategory) (domain.ImportResult, error)
 }
@@ -35,6 +36,7 @@ func WithMenu(menu MenuUseCases) Option {
 		r.With(h.guard(true)).Patch("/api/v1/menu/categories/{id}", h.updateCategory)
 		r.With(h.guard(true)).Post("/api/v1/menu/items", h.createItem)
 		r.With(h.guard(true)).Patch("/api/v1/menu/items/{id}", h.updateItem)
+		r.With(h.guard(true)).Delete("/api/v1/menu/items/{id}", h.deleteItem)
 		r.With(h.guard(true)).Post("/api/v1/menu/import", h.importMenu)
 	}
 }
@@ -289,6 +291,14 @@ func (h *menuHandler) createItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, menuItemResponse(item))
+}
+
+func (h *menuHandler) deleteItem(w http.ResponseWriter, r *http.Request) {
+	if err := h.menu.DeleteItem(r.Context(), bearer(r), chi.URLParam(r, "id")); err != nil {
+		menuError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *menuHandler) updateItem(w http.ResponseWriter, r *http.Request) {
