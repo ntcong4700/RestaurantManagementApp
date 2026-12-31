@@ -121,3 +121,18 @@ func (h *diningHandler) closeSession(w http.ResponseWriter, r *http.Request) {
 	}
 	writeDiningSession(w, r, http.StatusOK, session)
 }
+
+func (h *diningHandler) moveSession(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		TableID string `json:"table_id"`
+	}
+	if !decodeAuth(w, r, &body) {
+		return
+	}
+	session, err := h.dining.MoveSession(r.Context(), bearer(r), chi.URLParam(r, "id"), body.TableID)
+	if err != nil {
+		diningError(w, r, err)
+		return
+	}
+	writeDiningSession(w, r, http.StatusOK, session)
+}

@@ -22,7 +22,7 @@ Migration mới `00003_access_tokens.sql` thêm digest/expiry cho access token.
 Các phiên từ schema trước version 3 bị thu hồi khi nâng cấp và phải login lại.
 Rollback version 3 không tự khôi phục những phiên đó. Không sửa hai migration
 đã apply trước đây. Phần auth dùng schema đến version 3; binary hiện tại còn
-yêu cầu versions 4–13 cho menu, dining, order, payment, refund và report, xem phần 06–11.
+yêu cầu versions 4–14 cho menu, dining, order, payment, refund và report, xem phần 06–11.
 
 Không cần JWT signing secret: đây là **opaque token**, không phải JWT.
 Không đưa password/token thật vào URL, shell history, tài liệu, log hoặc ticket.

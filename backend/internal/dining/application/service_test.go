@@ -94,7 +94,8 @@ func TestOrderGuardsBeforeInputValidation(t *testing.T) {
 		_, addErr := service.AddItem(ctx, "", "bad", domain.AddItemInput{})
 		_, cancelErr := service.CancelItem(ctx, "", "bad", "bad", domain.CancelInput{})
 		_, closeErr := service.CloseSession(ctx, "", "bad")
-		for _, err := range []error{addErr, cancelErr, closeErr} {
+		_, moveErr := service.MoveSession(ctx, "", "bad", "bad")
+		for _, err := range []error{addErr, cancelErr, closeErr, moveErr} {
 			if !errors.Is(err, want) {
 				t.Fatalf("expected %v, got %v", want, err)
 			}

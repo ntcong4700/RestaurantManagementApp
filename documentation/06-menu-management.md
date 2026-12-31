@@ -15,7 +15,7 @@ khi client gọi order sau đó; use case order kiểm tra lại trong transacti
 
 Export environment như README, chạy `make migrate-up`, kiểm tra
 `make migrate-status` rồi `make run`. Phần menu dùng schema đến version 4;
-binary hiện tại còn yêu cầu versions 5–13: dining/order/payment/refund/report ở phần 07–11, size và thứ tự menu ở version 10, xóa món/danh mục ở version 11–12, ghi chú món ở version 13.
+binary hiện tại còn yêu cầu versions 5–14: dining/order/payment/refund/report ở phần 07–11, size và thứ tự menu ở version 10, xóa món/danh mục ở version 11–12, ghi chú món ở version 13, chuyển bàn ở version 14.
 
 Migration `00004_menu.sql` tạo `menu_categories`, `menu_items`, các constraints,
 indexes và triggers giữ số món/lịch sử. Không sửa migration cũ, không seed menu

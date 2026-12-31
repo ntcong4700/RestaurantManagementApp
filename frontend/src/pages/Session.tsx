@@ -7,11 +7,12 @@ import { Icon } from '../Icon'
 import { useDraft } from '../draft'
 import { count, dateTime, money, tableName, time } from '../format'
 import { rememberSession } from '../recent'
-import type { OrderItem, Payment, Session } from '../types'
+import type { OrderItem, Payment, Session, Table } from '../types'
 import { Button, ErrorNote, Field, LoadError, Loading, Modal, Stepper, useToast } from '../ui'
 import { useUser } from '../user'
 import { PayPanel, RefundDialog } from './Money'
 import { OrderEntry } from './OrderEntry'
+import { byNumber } from './Tables'
 
 export function SessionPage() {
   const { id = '' } = useParams()
@@ -21,6 +22,7 @@ export function SessionPage() {
 
 function SessionView({ id }: { id: string }) {
   const [view, setView] = useState<'menu' | 'bill'>('menu')
+  const [moving, setMoving] = useState(false)
   const client = useQueryClient()
   const query = useQuery({
     queryKey: ['session', id],
@@ -54,9 +56,12 @@ function SessionView({ id }: { id: string }) {
     <>
       <div className="page-head">
         <h1><Link to="/" className="back" aria-label="Back to tables"><Icon name="back" /></Link>{tableName(session.table.number)}</h1>
-        <p className="muted">
-          {open ? `Opened at ${time(session.opened_at)}` : `Closed ${session.closed_at ? dateTime(session.closed_at) : ''}`}
-        </p>
+        <div className="head-side">
+          <p className="muted">
+            {open ? `Opened at ${time(session.opened_at)}` : `Closed ${session.closed_at ? dateTime(session.closed_at) : ''}`}
+          </p>
+          {open && <Button onClick={() => setMoving(true)} aria-label="Move to another table">Move</Button>}
+        </div>
       </div>
       {query.isError && <ErrorNote>{describe(query.error)} The bill below may be out of date.</ErrorNote>}
       {open && (
@@ -69,6 +74,7 @@ function SessionView({ id }: { id: string }) {
         {open && <OrderEntry sessionId={id} onChanged={refresh} />}
         <Bill session={session} payments={payments} onChanged={refresh} />
       </div>
+      {moving && <MoveDialog session={session} onClose={() => setMoving(false)} onChanged={refresh} />}
     </>
   )
 }
@@ -197,6 +203,57 @@ function CancelDialog({ session, item, onClose, onChanged }: { session: Session;
           <Button onClick={onClose} disabled={busy}>Keep item</Button>
           <Button tone="danger" onClick={submit} busy={busy} disabled={unknown || remaining === 0}>Cancel {count(quantity, 'item')}</Button>
         </div>
+      </div>
+    </Modal>
+  )
+}
+
+function MoveDialog({ session, onClose, onChanged }: { session: Session; onClose: () => void; onChanged: () => Promise<unknown> }) {
+  const [wanted, setWanted] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const client = useQueryClient()
+  const toast = useToast()
+  const tables = useQuery({ queryKey: ['tables'], queryFn: () => fetchAll<Table>('/tables'), refetchOnMount: 'always', refetchInterval: 10_000 })
+  const free = tables.data?.filter((table) => table.status === 'available').toSorted(byNumber)
+  // Drops out by itself when someone else opens the chosen table meanwhile.
+  const target = free?.find((table) => table.id === wanted)
+  async function submit() {
+    if (!target) return
+    setBusy(true)
+    setError('')
+    try {
+      const moved = await post<Session>(`/sessions/${session.id}/move`, { table_id: target.id })
+      client.setQueryData(['session', session.id], moved)
+      toast(`${tableName(session.table.number)} moved to ${tableName(target.number)}.`)
+      onClose()
+    } catch (failure) {
+      setError(failure instanceof ApiError && failure.unknownOutcome
+        ? 'It is unclear whether the table was changed. Close this dialog and check the table name at the top.'
+        : describe(failure, { 409: 'That table was just taken, or this bill was moved or closed. Choose again.' }))
+      setBusy(false)
+    }
+    void onChanged()
+  }
+  return (
+    <Modal title={`Move ${tableName(session.table.number)}`} onClose={onClose} locked={busy}>
+      <p>Orders, notes and payments move along. Choose a free table:</p>
+      {tables.isPending && <Loading />}
+      {tables.isError && <LoadError message={describe(tables.error)} retry={() => void tables.refetch()} />}
+      {free?.length === 0 && <p className="empty">No table is free right now.</p>}
+      {!!free?.length && (
+        <div className="choices" role="group" aria-label="Free tables">
+          {free.map((table) => (
+            <button key={table.id} type="button" className="btn" aria-pressed={table === target} disabled={busy} onClick={() => { setWanted(table.id); setError('') }}>
+              {tableName(table.number)}
+            </button>
+          ))}
+        </div>
+      )}
+      <ErrorNote>{error}</ErrorNote>
+      <div className="actions">
+        <Button onClick={onClose} disabled={busy}>Stay here</Button>
+        <Button tone="primary" onClick={submit} busy={busy} disabled={!target}>{target ? `Move to ${tableName(target.number)}` : 'Move'}</Button>
       </div>
     </Modal>
   )
