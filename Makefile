@@ -1,4 +1,4 @@
-.PHONY: run build test test-race vet fmt-check db-up db-down test-integration migrate-up migrate-status migrate-down image test-e2e test-release test-scripts container-up container-migrate container-down seed-dev frontend-install frontend-dev frontend-check test-frontend-e2e docker-build docker-up docker-root docker-down docker-logs test-docker prod-init prod-up prod-root prod-update prod-backup prod-backup-install prod-restore prod-status prod-logs prod-down test-prod
+.PHONY: run build test test-race vet fmt-check db-up db-down test-integration migrate-up migrate-status migrate-down image test-e2e test-release test-scripts container-up container-migrate container-down seed-dev frontend-install frontend-dev frontend-check test-frontend-e2e docker-build docker-up docker-root docker-down docker-logs test-docker prod-init prod-up prod-root prod-update prod-backup prod-backup-install prod-restore prod-status prod-logs prod-down test-prod deploy-key test-deploy
 
 APP_IMAGE ?= restaurant-management:dev
 VCS_REF ?= working-tree
@@ -155,3 +155,10 @@ prod-down:
 
 test-prod:
 	python3 scripts/frontend_e2e.py --prod
+
+# On the server: allow the GitHub deploy key to run deployments and nothing else.
+deploy-key:
+	bash scripts/deploy_setup.sh "$(KEY)"
+
+test-deploy:
+	python3 scripts/deploy_test.py

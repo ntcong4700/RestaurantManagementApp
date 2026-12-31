@@ -51,6 +51,7 @@ Xem [documentation/README.md](documentation/README.md):
 13. [Frontend React](documentation/13-frontend.md).
 14. [Docker toàn bộ app](documentation/14-docker.md).
 15. [Đưa lên server](documentation/15-production.md).
+16. [Tự động deploy khi gắn tag](documentation/16-deploy.md).
 
 Tài liệu mô tả phần đã chạy/test được và giới hạn hiện tại, không đánh dấu schema
 là API đã hoàn thành.

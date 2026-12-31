@@ -28,6 +28,8 @@ go.work.sum
 # env file
 .env
 .env.production
+/deploy.log
+/.deploy.lock
 
 # Editor/IDE
 # .idea/

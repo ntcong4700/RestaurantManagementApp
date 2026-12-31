@@ -70,8 +70,10 @@ Xem kết quả: `systemctl list-timers restaurant-backup.timer` và
 
 ## Cập nhật phiên bản
 
+Tự động bằng GitHub Actions: [phần 16](16-deploy.md). Cập nhật bằng tay:
+
 ```sh
-git pull --ff-only
+git switch main && git pull --ff-only
 make prod-update            # backup trước, rồi build, migrate và khởi động lại
 ```
 
