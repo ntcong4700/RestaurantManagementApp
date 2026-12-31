@@ -218,3 +218,42 @@ func (s *Store) CloseSession(ctx context.Context, actor auth.Actor, sessionID st
 	})
 	return session, err
 }
+
+func (s *Store) MoveSession(ctx context.Context, actor auth.Actor, sessionID, tableID string, now time.Time) (domain.Session, error) {
+	var session domain.Session
+	err := s.transaction(ctx, actor, now, false, false, func(tx pgx.Tx) error {
+		var from string
+		if err := tx.QueryRow(ctx, "SELECT table_id FROM dining_sessions WHERE id=$1", sessionID).Scan(&from); err != nil {
+			return databaseError(err)
+		}
+		// Both tables in ID order, then the session: opposite moves cannot deadlock.
+		for _, id := range []string{min(from, tableID), max(from, tableID)} {
+			if err := lockTable(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+		current, err := readSession(tx.QueryRow(ctx, sessionSelect+" FOR UPDATE OF d", sessionID))
+		if err != nil {
+			return err
+		}
+		target, err := readTable(tx.QueryRow(ctx, tableSelect, tableID))
+		if err != nil {
+			return err
+		}
+		// A different current table means someone else moved this session first.
+		if current.Status != "open" || current.Table.ID != from || !target.Active || target.CurrentSessionID != nil {
+			return domain.ErrConflict
+		}
+		if _, err := tx.Exec(ctx, "UPDATE dining_sessions SET table_id=$1 WHERE id=$2", tableID, sessionID); err != nil {
+			return databaseError(err)
+		}
+		if session, err = readSession(tx.QueryRow(ctx, sessionSelect, sessionID)); err != nil {
+			return err
+		}
+		if err := LoadOrder(ctx, tx, &session, false); err != nil {
+			return err
+		}
+		return audit(ctx, tx, actor.UserID, "dining.session_moved", "dining_session", sessionID, now)
+	})
+	return session, err
+}

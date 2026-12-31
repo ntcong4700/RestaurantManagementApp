@@ -33,6 +33,7 @@ Migration `00011_menu_item_delete.sql` thêm xóa mềm món và cho dùng lại
 Migration `00012_menu_category_delete.sql` thêm xóa mềm danh mục. Down 12 đưa danh mục đã xóa về
 "không dùng".
 Migration `00013_order_item_note.sql` thêm ghi chú của khách cho từng dòng gọi món. Down 13 xóa mọi ghi chú.
+Migration `00014_session_move.sql` cho phép phiên đang mở đổi sang bàn khác; không đổi dữ liệu.
 Không seed user, password mặc định hoặc root. Bootstrap root qua CLI kín được
 triển khai ở [phần 03](03-root-bootstrap.md); schema trước bootstrap có thể có **0 root**, nhưng không thể có
 hơn **1 root hoạt động**.

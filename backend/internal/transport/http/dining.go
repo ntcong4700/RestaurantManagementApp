@@ -24,6 +24,7 @@ type DiningUseCases interface {
 	GetSession(context.Context, string, string) (domain.Session, error)
 	AddItem(context.Context, string, string, domain.AddItemInput) (domain.OrderItem, error)
 	CancelItem(context.Context, string, string, string, domain.CancelInput) (domain.CancellationResult, error)
+	MoveSession(context.Context, string, string, string) (domain.Session, error)
 	CloseSession(context.Context, string, string) (domain.Session, error)
 }
 
@@ -37,6 +38,7 @@ func WithDining(dining DiningUseCases) Option {
 		r.With(h.guard(false)).Get("/api/v1/sessions/{id}", h.getSession)
 		r.With(h.guard(false)).Post("/api/v1/sessions/{id}/items", h.addItem)
 		r.With(h.guard(true)).Post("/api/v1/sessions/{id}/items/{itemId}/cancellations", h.cancelItem)
+		r.With(h.guard(false)).Post("/api/v1/sessions/{id}/move", h.moveSession)
 		r.With(h.guard(false)).Post("/api/v1/sessions/{id}/close", h.closeSession)
 	}
 }
