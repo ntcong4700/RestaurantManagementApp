@@ -18,6 +18,7 @@ type AddItemInput struct {
 	MenuItemID *string
 	Size       *string // required exactly when the item has sizes
 	Quantity   int64
+	Note       string // the guest's wish for this line; empty for none
 }
 
 func (i AddItemInput) Normalize() (AddItemInput, error) {
@@ -43,6 +44,10 @@ func (i AddItemInput) Normalize() (AddItemInput, error) {
 			return i, ErrInvalidInput
 		}
 		i.Size = &size
+	}
+	i.Note = strings.TrimSpace(i.Note)
+	if !utf8.ValidString(i.Note) || utf8.RuneCountInString(i.Note) > 200 || strings.ContainsFunc(i.Note, unicode.IsControl) {
+		return i, ErrInvalidInput
 	}
 	return i, nil
 }
@@ -77,6 +82,7 @@ type OrderItem struct {
 	OrderedQty         int64
 	CancelledQty       int64
 	PaidQty            int64
+	Note               string
 	CreatedBy          string
 	CreatedAt          time.Time
 }

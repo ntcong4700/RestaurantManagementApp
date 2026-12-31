@@ -55,7 +55,7 @@ func LoadOrder(ctx context.Context, tx pgx.Tx, session *domain.Session, lock boo
 	rows, err := tx.Query(ctx, `SELECT o.id,o.session_id,o.menu_item_id,o.menu_number_snapshot,o.name_snapshot,
 		o.unit_price_cents,o.currency,o.ordered_qty,o.cancelled_qty,
 		(SELECT coalesce(sum(quantity),0)::bigint FROM payment_allocations WHERE order_item_id=o.id),
-		o.created_by,o.created_at FROM order_items o WHERE o.session_id=$1 ORDER BY o.created_at,o.id`, session.ID)
+		coalesce(o.note,''),o.created_by,o.created_at FROM order_items o WHERE o.session_id=$1 ORDER BY o.created_at,o.id`, session.ID)
 	if err != nil {
 		return databaseError(err)
 	}
@@ -64,7 +64,7 @@ func LoadOrder(ctx context.Context, tx pgx.Tx, session *domain.Session, lock boo
 	for rows.Next() {
 		var item domain.OrderItem
 		if err := rows.Scan(&item.ID, &item.SessionID, &item.MenuItemID, &item.MenuNumberSnapshot, &item.NameSnapshot,
-			&item.UnitPriceCents, &item.Currency, &item.OrderedQty, &item.CancelledQty, &item.PaidQty, &item.CreatedBy, &item.CreatedAt); err != nil {
+			&item.UnitPriceCents, &item.Currency, &item.OrderedQty, &item.CancelledQty, &item.PaidQty, &item.Note, &item.CreatedBy, &item.CreatedAt); err != nil {
 			return domain.ErrUnavailable
 		}
 		session.Items = append(session.Items, item)
@@ -130,14 +130,15 @@ func (s *Store) AddItem(ctx context.Context, actor auth.Actor, sessionID string,
 			item.UnitPriceCents = sizes[at].PriceCents
 		}
 		item.ID, item.SessionID, item.OrderedQty = uuid.NewString(), sessionID, input.Quantity
+		item.Note = input.Note
 		item.CreatedBy, item.CreatedAt = actor.UserID, now
 		if _, err := domain.CalculateTotals(append(session.Items, item)); err != nil {
 			return domain.ErrInvalidInput
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO order_items
-			(id,session_id,menu_item_id,menu_number_snapshot,name_snapshot,unit_price_cents,currency,ordered_qty,created_by,created_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, item.ID, sessionID, item.MenuItemID, item.MenuNumberSnapshot,
-			item.NameSnapshot, item.UnitPriceCents, item.Currency, item.OrderedQty, actor.UserID, now); err != nil {
+			(id,session_id,menu_item_id,menu_number_snapshot,name_snapshot,unit_price_cents,currency,ordered_qty,created_by,created_at,note)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,nullif($11,''))`, item.ID, sessionID, item.MenuItemID, item.MenuNumberSnapshot,
+			item.NameSnapshot, item.UnitPriceCents, item.Currency, item.OrderedQty, actor.UserID, now, item.Note); err != nil {
 			return databaseError(err)
 		}
 		return audit(ctx, tx, actor.UserID, "dining.order_item_added", "order_item", item.ID, now)

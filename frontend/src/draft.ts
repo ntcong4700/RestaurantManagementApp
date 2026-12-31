@@ -3,7 +3,7 @@ import { ApiError, post } from './api'
 import type { MenuItem, Size } from './types'
 
 /** `unsure`: a request was sent but its result is unknown, so staff must check the bill. */
-export type DraftLine = { id: string; size?: string; number: string; name: string; price: number; quantity: number; unsure?: boolean }
+export type DraftLine = { id: string; size?: string; number: string; name: string; price: number; quantity: number; note?: string; unsure?: boolean }
 type State = { lines: DraftLine[]; sending: boolean }
 
 // Kept outside React: sending must stay correct if the user leaves the page or reloads.
@@ -40,7 +40,7 @@ export function editDraft(sessionId: string, edit: (lines: DraftLine[]) => Draft
 }
 export const addToDraft = (sessionId: string, item: MenuItem, size?: Size) =>
   editDraft(sessionId, (lines) => {
-    const known = lines.find((line) => line.id === item.id && line.size === size?.name && !line.unsure)
+    const known = lines.find((line) => line.id === item.id && line.size === size?.name && !line.note?.trim() && !line.unsure)
     return known
       ? lines.map((line) => (line === known ? { ...line, quantity: line.quantity + 1 } : line))
       : [...lines, {
@@ -59,8 +59,11 @@ export async function sendDraft(sessionId: string): Promise<{ sent: number; fail
       if (!line || line.unsure) return { sent }
       // Saved as unsure before sending, so a reload mid-request cannot resend it silently.
       update(sessionId, { sending: true, lines: [{ ...line, unsure: true }, ...rest] })
+      const note = line.note?.trim()
       try {
-        await post(`/sessions/${sessionId}/items`, { menu_item_id: line.id, ...(line.size && { size: line.size }), quantity: line.quantity })
+        await post(`/sessions/${sessionId}/items`, {
+          menu_item_id: line.id, ...(line.size && { size: line.size }), quantity: line.quantity, ...(note && { note }),
+        })
       } catch (error) {
         const unsure = !(error instanceof ApiError) || error.unknownOutcome
         update(sessionId, { sending: true, lines: [unsure ? { ...line, unsure } : line, ...rest] })
