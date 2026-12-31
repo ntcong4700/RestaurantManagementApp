@@ -20,7 +20,7 @@ func orderItemResponse(i domain.OrderItem) (map[string]any, error) {
 		"unit_price_cents": i.UnitPriceCents, "currency": i.Currency,
 		"ordered_qty": i.OrderedQty, "cancelled_qty": i.CancelledQty, "paid_qty": i.PaidQty,
 		"remaining_qty": total.RemainingQty, "ordered_cents": total.OrderedCents, "remaining_cents": total.RemainingCents,
-		"created_by": i.CreatedBy, "created_at": i.CreatedAt,
+		"note": i.Note, "created_by": i.CreatedBy, "created_at": i.CreatedAt,
 	}, nil
 }
 
@@ -53,6 +53,7 @@ func (h *diningHandler) addItem(w http.ResponseWriter, r *http.Request) {
 		MenuItemID json.RawMessage `json:"menu_item_id"`
 		Size       json.RawMessage `json:"size"`
 		Quantity   *int64          `json:"quantity"`
+		Note       string          `json:"note"`
 	}
 	if !decodeAuth(w, r, &body) {
 		return
@@ -65,7 +66,7 @@ func (h *diningHandler) addItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	item, err := h.dining.AddItem(r.Context(), bearer(r), chi.URLParam(r, "id"),
-		domain.AddItemInput{MenuNumber: number, MenuItemID: id, Size: size, Quantity: *body.Quantity})
+		domain.AddItemInput{MenuNumber: number, MenuItemID: id, Size: size, Quantity: *body.Quantity, Note: body.Note})
 	if err != nil {
 		diningError(w, r, err)
 		return

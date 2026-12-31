@@ -282,11 +282,22 @@ test('menu: import JSON, order categories, choose a size', async ({ page }) => {
   await search.press('Enter')
   await expect(page.getByRole('button', { name: 'Klein €9.50', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
+  // A wish for one of the two bowls
+  await page.getByRole('button', { name: 'Add a note to Bún bò Huế (Klein)' }).click()
+  const note = page.getByLabel('Note for Bún bò Huế (Klein)')
+  await expect(note).toBeFocused()
+  await note.fill('không hành, ít cay')
+  await note.press('Enter')
+  await page.getByRole('button', { name: 'Add a note to Bún bò Huế (Groß)' }).click()
+  await page.getByLabel('Note for Bún bò Huế (Groß)').press('Enter')
+  await expect(page.getByLabel('Note for Bún bò Huế (Groß)')).toHaveCount(0)
+  await noOverflow(page)
   await shot(page, '13-phone-sizes')
   await page.getByRole('button', { name: 'Send 2 items' }).click()
   await expect(page.getByText('Not sent yet')).toHaveCount(0)
   await page.getByRole('button', { name: /^Bill/ }).click()
   await expect(page.locator('.lines strong')).toHaveText(['Bún bò Huế (Groß)', 'Bún bò Huế (Klein)'])
+  await expect(page.locator('.lines .wish')).toHaveText(['không hành, ít cay'])
   await expect(page.locator('.due')).toContainText('€22.00')
 
   // Every page keeps its shape on every screen

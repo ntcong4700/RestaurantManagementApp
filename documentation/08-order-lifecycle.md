@@ -16,7 +16,7 @@ Không chèn payment hoặc đóng phiên qua SQL trên DB vận hành. Chưa d�
 ## Chạy và nâng cấp
 
 Theo README: export environment, `make migrate-up`, `make migrate-status`, `make run`.
-Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]`; không auto-migrate khi startup.
+Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]`; không auto-migrate khi startup.
 Migration `00006_orders.sql` giữ nguyên users/auth/menu/bàn/phiên cũ.
 Phiên cũ chưa có món đọc thành `items: []`, totals 0, `payment_status: unpaid`.
 
@@ -51,6 +51,9 @@ lại ngay trong transaction; kết quả search cũ không đủ quyền đặt
 Món có size bắt buộc gửi thêm `"size":"Klein"` (đúng tên size); món không có size thì không
 được gửi. Sai, thiếu hoặc size vừa bị bỏ: `409`. Snapshot ghi tên `Bún bò Huế (Klein)` và giá
 của size đó, trigger DB kiểm tra lại cả hai.
+
+Có thể gửi thêm `"note":"không hành"`: yêu cầu của khách cho dòng đó, tối đa 200 ký tự, một dòng
+chữ. Để trống là không có. Đã gửi thì không sửa được; ghi sai thì hủy dòng và gọi lại.
 
 Mỗi lần gọi tạo line UUID riêng, không gộp/sửa line cũ. Snapshot gồm menu number, name,
 unit_price_cents, EUR; sửa menu sau đó không thay đổi order. Tối đa 1000 lines/phiên,

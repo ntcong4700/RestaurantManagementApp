@@ -104,6 +104,7 @@ function Bill({ session, payments, onChanged }: {
                   {item.menu_number_snapshot} · {money(item.unit_price_cents)} · {time(item.created_at)}
                   {item.paid_qty > 0 && ` · ${item.paid_qty}/${quantity} paid`}
                 </small>
+                {item.note && <small className="wish">{item.note}</small>}
               </div>
               <span className="amount">{money(item.unit_price_cents * quantity)}</span>
               {open && isRoot && item.remaining_qty > 0 && (

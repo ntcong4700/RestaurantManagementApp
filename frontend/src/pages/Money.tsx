@@ -9,7 +9,7 @@ import { Button, ErrorNote, Field, LoadError, Loading, Modal, Stepper, useToast 
 
 const MAX_LINES = 100 // backend limit for one payment or refund
 
-type Choice = { id: string; name: string; price: number; max: number }
+type Choice = { id: string; name: string; note?: string; price: number; max: number }
 
 /** Quantities are clamped to live data, so another till's payment cannot be charged twice. */
 function useSelection(choices: Choice[]) {
@@ -36,7 +36,7 @@ function Picker({ selection, disabled }: { selection: ReturnType<typeof useSelec
       <ul>
         {selection.lines.map((line) => (
           <li key={line.id} className="pick">
-            <span><strong>{line.name}</strong><small>{money(line.price)} · {line.max} left</small></span>
+            <span><strong>{line.name}</strong><small>{money(line.price)} · {line.max} left</small>{line.note && <small className="wish">{line.note}</small>}</span>
             <Stepper label={line.name} value={line.quantity} max={line.max} onChange={(value) => selection.set(line.id, value)} />
           </li>
         ))}
@@ -68,7 +68,7 @@ export function PayPanel({ session, userId, onChanged }: { session: Session; use
   const [error, setError] = useState('')
   const toast = useToast()
   const selection = useSelection(session.items.filter((item) => item.remaining_qty > 0)
-    .map((item) => ({ id: item.id, name: item.name_snapshot, price: item.unit_price_cents, max: item.remaining_qty })))
+    .map((item) => ({ id: item.id, name: item.name_snapshot, note: item.note, price: item.unit_price_cents, max: item.remaining_qty })))
 
   async function run(next: Parameters<typeof intent.run>[0]) {
     setError('')

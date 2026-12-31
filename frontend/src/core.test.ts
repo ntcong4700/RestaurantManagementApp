@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, fetchAll, getGrant, setGrant } from './api'
-import { addToDraft, draftState, forgetMemory, sendDraft } from './draft'
+import { addToDraft, draftState, editDraft, forgetMemory, sendDraft } from './draft'
 import { addDays, businessDate, daysInclusive, fold, moneyInput, parseMoney, passwordOk, randomText, shortDate, tableName } from './format'
 import { readIntent, runIntent } from './intent'
 import { EXAMPLE, readMenuFile } from './menuFile'
@@ -138,6 +138,18 @@ describe('order draft', () => {
     fetchMock.mockImplementation(async () => json(201, {}))
     await sendDraft('s')
     expect(JSON.parse(String(fetchMock.mock.calls[1]![1]!.body))).toEqual({ menu_item_id: 'a', size: 'Groß', quantity: 1 })
+  })
+  it('keeps a note on its own line and sends it trimmed', async () => {
+    addToDraft('s', item('a'))
+    editDraft('s', (lines) => lines.map((line) => ({ ...line, note: ' no onions ' })))
+    addToDraft('s', item('a'))
+    addToDraft('s', item('a'))
+    expect(draftState('s').lines).toMatchObject([{ quantity: 1, note: ' no onions ' }, { quantity: 2 }])
+    fetchMock.mockImplementation(async () => json(201, {}))
+    await sendDraft('s')
+    expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init!.body)))).toEqual([
+      { menu_item_id: 'a', quantity: 1, note: 'no onions' }, { menu_item_id: 'a', quantity: 2 },
+    ])
   })
   it('never silently resends a line interrupted by a reload or lost response', async () => {
     addToDraft('s', item('a'))
