@@ -1,10 +1,10 @@
 openapi: 3.0.3
 info:
   title: Restaurant Management API
-  version: 0.9.0
+  version: 0.10.0
   description: |
-    Foundation, authentication, staff, menu, dining, order, manual payment and refund API. Report endpoints in plan.md are
-    not exposed yet. Tokens are opaque bearer secrets returned in JSON, never
+    Foundation, authentication, staff, menu, dining, order, manual payment/refund and
+    root-only daily collection reports. Tokens are opaque bearer secrets returned in JSON, never
     cookies. Refresh rotates both tokens and invalidates the previous pair;
     refresh expiry is absolute, not extended by rotation. Readiness checks
     connectivity and exact migration history without applying schema changes.
@@ -12,6 +12,57 @@ info:
 servers:
   - url: /api/v1
 paths:
+  /reports/revenue/daily:
+    get:
+      operationId: dailyCollectionReport
+      summary: Root reads gross collected, refunds and net by local day and original collector
+      description: |
+        Manual cash-flow records, not tax revenue or VAT-exclusive accounting revenue.
+        Gross uses payment timestamps; refunds use refund timestamps and the original
+        payment collector, not the refund processor. Net may be negative.
+        Business days are 00:00 to next local 00:00 in Europe/Berlin, using IANA
+        timezone rules (23/25-hour DST days). Query dates are inclusive.
+        One consistent ledger statement supplies the overall totals, daily totals,
+        collector count and collector page. Collectors with no events are omitted;
+        zero-price events still count. Disabled collectors and root are included.
+        All local days, including zero days, appear in daily arrays.
+        Collector identity/status are current, not historical snapshots.
+        Every successful response requires a committed report-view audit event.
+        No idempotency or response cache; later requests may observe newer commits.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: from
+          required: true
+          schema: {type: string, format: date}
+          description: Exact YYYY-MM-DD, year 1900–9998
+        - in: query
+          name: to
+          required: true
+          schema: {type: string, format: date}
+          description: Inclusive; from <= to, at most 31 local calendar days
+        - in: query
+          name: limit
+          schema: {type: integer, default: 20, minimum: 1, maximum: 100}
+        - in: query
+          name: offset
+          schema: {type: integer, default: 0, minimum: 0, maximum: 10000}
+      responses:
+        "200":
+          description: Collector page ordered by lower(username) with C collation, then ID; totals cover the whole requested period, not only the page
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DailyCollectionReport"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/DiningForbidden"}
+        "422":
+          description: A count or monetary aggregate cannot be represented as signed int64; narrow the date range
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500": {$ref: "#/components/responses/InternalError"}
   /payments/{id}/refunds:
     post:
       operationId: createManualRefund
@@ -1453,6 +1504,56 @@ components:
                 type: string
                 enum: [ok]
   schemas:
+    CollectionTotals:
+      type: object
+      required: [gross_collected_cents, refunds_cents, net_collected_cents, payment_count, refund_count]
+      properties:
+        gross_collected_cents: {type: integer, format: int64, minimum: 0}
+        refunds_cents: {type: integer, format: int64, minimum: 0}
+        net_collected_cents: {type: integer, format: int64, description: Gross minus refunds; may be negative}
+        payment_count: {type: integer, format: int64, minimum: 0}
+        refund_count: {type: integer, format: int64, minimum: 0}
+    CollectionDay:
+      type: object
+      required: [date, totals]
+      properties:
+        date: {type: string, format: date}
+        totals: {$ref: "#/components/schemas/CollectionTotals"}
+    DailyCollectionReport:
+      type: object
+      required: [from, to, timezone, currency, start_at, end_at, days, items, total, limit, offset, totals]
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        timezone: {type: string, enum: [Europe/Berlin]}
+        currency: {type: string, enum: [EUR]}
+        start_at: {type: string, format: date-time, description: Inclusive UTC start}
+        end_at: {type: string, format: date-time, description: Exclusive UTC end after the last local day}
+        days:
+          type: array
+          minItems: 1
+          maxItems: 31
+          items: {$ref: "#/components/schemas/CollectionDay"}
+        items:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [id, username, status, days, totals]
+            properties:
+              id: {type: string, format: uuid}
+              username: {type: string}
+              status: {type: string, enum: [active, disabled]}
+              days:
+                type: array
+                minItems: 1
+                maxItems: 31
+                items: {$ref: "#/components/schemas/CollectionDay"}
+              totals: {$ref: "#/components/schemas/CollectionTotals"}
+        total: {type: integer, format: int64, description: All collectors with events in the period, including those outside the page}
+        limit: {type: integer}
+        offset: {type: integer}
+        totals: {$ref: "#/components/schemas/CollectionTotals"}
     RefundAllocation:
       type: object
       required: [id, payment_allocation_id, order_item_id, quantity, unit_price_cents, amount_cents]
@@ -1817,7 +1918,7 @@ components:
           properties:
             code:
               type: string
-              enum: [not_ready, internal_error, not_found, method_not_allowed, unauthorized, bad_request, payload_too_large, unsupported_media_type, rate_limited, forbidden, password_change_required, conflict, idempotency_conflict]
+              enum: [not_ready, internal_error, not_found, method_not_allowed, unauthorized, bad_request, payload_too_large, unsupported_media_type, rate_limited, forbidden, password_change_required, conflict, idempotency_conflict, report_overflow]
             message:
               type: string
         request_id:

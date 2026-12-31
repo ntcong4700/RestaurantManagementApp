@@ -7,7 +7,8 @@ có lý do, actor và idempotency. Root đọc lịch sử cùng số lượng/t
 Staff bị từ chối cả ghi, đọc và replay refund, kể cả biết UUID/key.
 
 **Hoàn tiền chỉ là ghi nhận thủ công**, không chuyển tiền, không gọi terminal, không
-xác minh khách đã nhận tiền. Không lưu số thẻ. Chưa có báo cáo, VAT/tip/discount,
+xác minh khách đã nhận tiền. Không lưu số thẻ. Báo cáo có ở [phần 11](11-revenue-reports.md).
+Chưa có VAT/tip/discount,
 hóa đơn thuế hoặc xác nhận đáp ứng POS/thuế Đức; không dùng MVP để vận hành thật.
 
 Hoàn tiền **không mở lại nợ món, không reopen/đóng phiên và không giải phóng bàn**.
@@ -17,7 +18,7 @@ order mới theo workflow phù hợp, không sửa payment/allocations/order cũ
 ## Chạy và nâng cấp
 
 Theo README: export environment, `make migrate-up`, `make migrate-status`, `make run`.
-Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7, 8]`; không auto-migrate khi startup.
+Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7, 8, 9]`; không auto-migrate khi startup.
 Migration `00008_refunds.sql` thêm refunds/allocations, guards và mở rộng cache
 idempotency để tham chiếu đúng một payment hoặc refund. Giữ nguyên auth/menu/bàn,
 order, payment, allocations và payment receipt cache đã có.
@@ -173,5 +174,5 @@ CI chạy Go tests; binary/PTY smoke là kiểm tra local bổ sung.
 
 Files: `backend/internal/payments/{domain,application,adapters/postgres}/refund*.go`,
 `backend/internal/transport/http/refunds*.go`, `backend/migrations/00008_refunds.sql`.
-Tiếp theo: báo cáo root-only theo ngày/người thu với timezone Europe/Berlin, DST,
-gross/refunds/net theo ngày sự kiện; chưa có báo cáo trong phần này.
+Báo cáo root-only Europe/Berlin/DST/gross/refunds/net đã có ở phần 11.
+Tiếp theo là E2E, image, backup/restore và chuẩn bị release.

@@ -16,6 +16,7 @@ Bàn/mở phiên và metadata đã có ở [phần 07](07-dining-tables-sessions
 order, đóng phiên và số tiền còn lại đã có ở [phần 08](08-order-lifecycle.md).
 Payment/split và idempotency có ở [phần 09](09-payment-split.md).
 Refund root-only có ở [phần 10](10-refund-lifecycle.md).
+Báo cáo root-only có ở [phần 11](11-revenue-reports.md).
 
 ## File chính
 
@@ -96,6 +97,6 @@ và pool bị đóng. CI cấp PostgreSQL 17 riêng; local không có
 
 ## Giới hạn
 
-- Auth/staff/menu/dining/order/close/payment/refund đã có ở phần 04–10; chưa có báo cáo.
+- Auth/staff/menu/dining/order/close/payment/refund/report đã có ở phần 04–11.
 - Chưa build container image, tự deploy hoặc chứng minh tuân thủ POS/thuế Đức.
 - Health endpoints public không thay thế giám sát, backup/restore và phân quyền DB.

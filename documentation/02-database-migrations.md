@@ -24,6 +24,8 @@ Migration `00007_payment_idempotency.sql` ở [phần 09](09-payment-split.md) t
 idempotency cache, giữ ledger/order/auth hiện có; payment API triển khai ở phần đó.
 Migration `00008_refunds.sql` ở [phần 10](10-refund-lifecycle.md) thêm refund ledger
 và mở rộng cache, giữ payment receipt/ledger hiện có; down 8 xóa refund history/cache.
+Migration `00009_report_indexes.sql` ở [phần 11](11-revenue-reports.md) chỉ thêm
+index phục vụ report; up/down không sửa financial rows hoặc cache.
 Không seed user, password mặc định hoặc root. Bootstrap root qua CLI kín được
 triển khai ở [phần 03](03-root-bootstrap.md); schema trước bootstrap có thể có **0 root**, nhưng không thể có
 hơn **1 root hoạt động**.
@@ -154,6 +156,6 @@ Bootstrap root và password adapter Argon2id đã được bổ sung ở
 [phần 03](03-root-bootstrap.md), token lifecycle ở [phần 04](04-auth-sessions.md).
 Staff management và root-only RBAC đã có ở [phần 05](05-staff-management.md).
 Menu/danh mục đã có ở phần 06, bàn/mở phiên ở phần 07, order/close ở phần 08;
-payment/split ở phần 09, refund ở phần 10; tiếp theo là report.
+payment/split ở phần 09, refund ở phần 10, report ở phần 11.
 Module/ports được tạo theo use case thật, không
 tạo thư mục rỗng hoặc interface không có người sử dụng.
