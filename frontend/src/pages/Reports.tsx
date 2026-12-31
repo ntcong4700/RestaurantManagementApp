@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { api } from '../api'
 import { describe } from '../errors'
-import { addDays, businessDate, daysInclusive, money, shortDate } from '../format'
+import { addDays, businessDate, count, daysInclusive, money, shortDate } from '../format'
 import type { Report, Totals } from '../types'
 import { Button, ErrorNote, Field, LoadError, Loading } from '../ui'
 
@@ -24,8 +24,8 @@ export function Reports() {
   function show(from: string, to: string) {
     setDraft({ from, to })
     const days = daysInclusive(from, to)
-    if (!(days >= 1)) return setError('Ngày kết thúc phải từ ngày bắt đầu trở đi.')
-    if (days > 31) return setError('Mỗi lần xem tối đa 31 ngày.')
+    if (!(days >= 1)) return setError('The end date must be on or after the start date.')
+    if (days > 31) return setError('You can view up to 31 days at a time.')
     setError('')
     if (from === range.from && to === range.to && range.offset === 0) void query.refetch()
     else setRange({ from, to, offset: 0 })
@@ -38,13 +38,13 @@ export function Reports() {
   const peak = Math.max(1, ...(report?.days.map((day) => day.totals.gross_collected_cents) ?? []))
   return (
     <>
-      <div className="page-head"><h1>Doanh thu</h1></div>
+      <div className="page-head"><h1>Revenue</h1></div>
       <form className="report-filter" onSubmit={submit}>
-        <Field label="Từ ngày" type="date" value={draft.from} onChange={(event) => setDraft({ ...draft, from: event.target.value })} required />
-        <Field label="Đến ngày" type="date" value={draft.to} onChange={(event) => setDraft({ ...draft, to: event.target.value })} required />
-        <Button tone="primary" type="submit" busy={query.isFetching}>Xem</Button>
-        <Button disabled={query.isFetching} onClick={() => show(today, today)}>Hôm nay</Button>
-        <Button disabled={query.isFetching} onClick={() => show(`${today.slice(0, 8)}01`, today)}>Tháng này</Button>
+        <Field label="From" type="date" value={draft.from} onChange={(event) => setDraft({ ...draft, from: event.target.value })} required />
+        <Field label="To" type="date" value={draft.to} onChange={(event) => setDraft({ ...draft, to: event.target.value })} required />
+        <Button tone="primary" type="submit" busy={query.isFetching}>Show</Button>
+        <Button disabled={query.isFetching} onClick={() => show(today, today)}>Today</Button>
+        <Button disabled={query.isFetching} onClick={() => show(`${today.slice(0, 8)}01`, today)}>This month</Button>
       </form>
       <ErrorNote>{error}</ErrorNote>
       {query.isPending && <Loading />}
@@ -52,25 +52,25 @@ export function Reports() {
       {report && (
         <>
           <dl className="summary">
-            <div className="main"><dt>Thực thu</dt><dd>{money(report.totals.net_collected_cents)}</dd></div>
-            <div><dt>Đã thu ({report.totals.payment_count} lần)</dt><dd>{money(report.totals.gross_collected_cents)}</dd></div>
-            <div><dt>Đã hoàn ({report.totals.refund_count} lần)</dt><dd>{money(report.totals.refunds_cents)}</dd></div>
+            <div className="main"><dt>Net collected</dt><dd>{money(report.totals.net_collected_cents)}</dd></div>
+            <div><dt>Collected ({count(report.totals.payment_count, 'payment')})</dt><dd>{money(report.totals.gross_collected_cents)}</dd></div>
+            <div><dt>Refunded ({count(report.totals.refund_count, 'refund')})</dt><dd>{money(report.totals.refunds_cents)}</dd></div>
           </dl>
-          <p className="muted">Tiền ghi nhận theo ngày tại Berlin, chưa tách VAT. Không thay thế sổ kế toán.</p>
-          <h2>Theo ngày</h2>
-          <TotalsTable head="Ngày" rows={report.days.map((day) => ({
+          <p className="muted">Recorded money by calendar day in Berlin, VAT not separated. Not a substitute for accounting records.</p>
+          <h2>By day</h2>
+          <TotalsTable head="Date" rows={report.days.map((day) => ({
             key: day.date, label: shortDate(day.date), totals: day.totals, bar: day.totals.gross_collected_cents / peak,
           }))} />
-          <h2>Theo người thu</h2>
-          {report.items.length === 0 ? <p className="empty">Không có giao dịch trong khoảng này.</p> : (
-            <TotalsTable head="Người thu" rows={report.items.map((person) => ({
-              key: person.id, label: person.username + (person.status === 'disabled' ? ' (đã khóa)' : ''), totals: person.totals,
+          <h2>By collector</h2>
+          {report.items.length === 0 ? <p className="empty">No transactions in this period.</p> : (
+            <TotalsTable head="Collector" rows={report.items.map((person) => ({
+              key: person.id, label: person.username + (person.status === 'disabled' ? ' (disabled)' : ''), totals: person.totals,
             }))} />
           )}
           {report.total > LIMIT && (
             <div className="actions">
-              <Button disabled={range.offset === 0 || query.isFetching} onClick={() => setRange({ ...range, offset: range.offset - LIMIT })}>Trang trước</Button>
-              <Button disabled={range.offset + LIMIT >= report.total || query.isFetching} onClick={() => setRange({ ...range, offset: range.offset + LIMIT })}>Trang sau</Button>
+              <Button disabled={range.offset === 0 || query.isFetching} onClick={() => setRange({ ...range, offset: range.offset - LIMIT })}>Previous page</Button>
+              <Button disabled={range.offset + LIMIT >= report.total || query.isFetching} onClick={() => setRange({ ...range, offset: range.offset + LIMIT })}>Next page</Button>
             </div>
           )}
         </>
@@ -83,7 +83,7 @@ function TotalsTable({ head, rows }: { head: string; rows: { key: string; label:
   return (
     <div className="scroll">
       <table>
-        <thead><tr><th scope="col">{head}</th><th scope="col">Đã thu</th><th scope="col">Đã hoàn</th><th scope="col">Thực thu</th></tr></thead>
+        <thead><tr><th scope="col">{head}</th><th scope="col">Collected</th><th scope="col">Refunded</th><th scope="col">Net</th></tr></thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.key}>

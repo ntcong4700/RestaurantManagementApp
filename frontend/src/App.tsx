@@ -15,19 +15,19 @@ import { useUser } from './user'
 function Layout() {
   const user = useUser()!
   const [leaving, setLeaving] = useState(false)
-  const links: [string, string][] = [['/', 'Bàn'], ['/history', 'Phiên đã đóng']]
+  const links: [string, string][] = [['/', 'Tables'], ['/history', 'Closed bills']]
   if (user.role === 'root') {
-    links.push(['/admin/menu', 'Thực đơn'], ['/admin/tables', 'Quản lý bàn'], ['/admin/staff', 'Nhân viên'], ['/admin/reports', 'Doanh thu'])
+    links.push(['/admin/menu', 'Menu'], ['/admin/tables', 'Manage tables'], ['/admin/staff', 'Staff'], ['/admin/reports', 'Revenue'])
   }
   return (
     <>
       <header className="topbar">
-        <Link to="/" className="brand">Nhà hàng</Link>
-        <nav aria-label="Chính">
+        <Link to="/" className="brand">Restaurant</Link>
+        <nav aria-label="Main">
           {links.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'}>{label}</NavLink>)}
         </nav>
         <div className="account">
-          <Link to="/password" title="Đổi mật khẩu">{user.username}</Link>
+          <Link to="/password" title="Change password">{user.username}</Link>
           <Button
             tone="quiet"
             busy={leaving}
@@ -37,7 +37,7 @@ function Layout() {
               void logout().catch(() => {})
             }}
           >
-            Đăng xuất
+            Sign out
           </Button>
         </div>
       </header>

@@ -22,15 +22,15 @@ export function MenuAdmin() {
   return (
     <>
       <div className="page-head">
-        <h1>Thực đơn</h1>
+        <h1>Menu</h1>
         <div className="actions">
-          <Button onClick={() => setEditing({ kind: 'category', category: null })}>Thêm danh mục</Button>
-          <Button tone="primary" disabled={!hasActive} onClick={() => setEditing({ kind: 'item', item: null })}>Thêm món</Button>
+          <Button onClick={() => setEditing({ kind: 'category', category: null })}>Add category</Button>
+          <Button tone="primary" disabled={!hasActive} onClick={() => setEditing({ kind: 'item', item: null })}>Add item</Button>
         </div>
       </div>
       {categories.data.length === 0
-        ? <p className="empty">Thêm danh mục trước (ví dụ “Món chính”), sau đó thêm món.</p>
-        : <Field label="Tìm món" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Số món hoặc tên" />}
+        ? <p className="empty">Add a category first (for example “Main courses”), then add items.</p>
+        : <Field label="Find an item" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Item number or name" />}
       {categories.data.map((category) => {
         const own = shown.filter((item) => item.category.id === category.id)
         if (needle && own.length === 0) return null
@@ -38,17 +38,17 @@ export function MenuAdmin() {
           <section key={category.id} className={category.active ? 'group' : 'group inactive'}>
             <header>
               <h2>{category.name}</h2>
-              {!category.active && <span className="tag">Ngừng dùng</span>}
-              <Button tone="quiet" onClick={() => setEditing({ kind: 'category', category })} aria-label={`Sửa danh mục ${category.name}`}>Sửa</Button>
+              {!category.active && <span className="tag">Not in use</span>}
+              <Button tone="quiet" onClick={() => setEditing({ kind: 'category', category })} aria-label={`Edit category ${category.name}`}>Edit</Button>
             </header>
-            {own.length === 0 ? <p className="muted">Chưa có món.</p> : (
+            {own.length === 0 ? <p className="muted">No items yet.</p> : (
               <ul className="rows">
                 {own.map((item) => (
                   <li key={item.id} className={item.active ? '' : 'inactive'}>
                     <span className="num">{item.menu_number}</span>
                     <strong>{item.name}</strong>
-                    <span>{item.active ? money(item.price_cents) : 'Ngừng bán'}</span>
-                    <Button onClick={() => setEditing({ kind: 'item', item })} aria-label={`Sửa món ${item.name}`}>Sửa</Button>
+                    <span>{item.active ? money(item.price_cents) : 'Not on sale'}</span>
+                    <Button onClick={() => setEditing({ kind: 'item', item })} aria-label={`Edit item ${item.name}`}>Edit</Button>
                   </li>
                 ))}
               </ul>
@@ -84,26 +84,26 @@ function useSave(onClose: () => void, conflict: string) {
 }
 
 function CategoryForm({ category, onClose }: { category: Category | null; onClose: () => void }) {
-  const { error, busy, save } = useSave(onClose, 'Không lưu được danh mục vì dữ liệu vừa thay đổi.')
+  const { error, busy, save } = useSave(onClose, 'The category could not be saved because it was just changed.')
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const name = String(form.get('name')).trim()
     const active = form.get('active') === 'on'
-    if (!category) return void save(() => post('/menu/categories', { name }), `Đã thêm danh mục ${name}.`)
+    if (!category) return void save(() => post('/menu/categories', { name }), `Category ${name} added.`)
     const change = { ...(name !== category.name && { name }), ...(active !== category.active && { active }) }
     if (Object.keys(change).length === 0) return onClose()
-    void save(() => patch(`/menu/categories/${category.id}`, change), 'Đã lưu danh mục.')
+    void save(() => patch(`/menu/categories/${category.id}`, change), 'Category saved.')
   }
   return (
-    <Modal title={category ? 'Sửa danh mục' : 'Thêm danh mục'} onClose={onClose} locked={busy}>
+    <Modal title={category ? 'Edit category' : 'Add category'} onClose={onClose} locked={busy}>
       <form className="stack" onSubmit={submit}>
-        <Field label="Tên danh mục" name="name" defaultValue={category?.name} maxLength={120} required />
-        {category && <label className="check"><input type="checkbox" name="active" defaultChecked={category.active} /> Đang sử dụng</label>}
+        <Field label="Category name" name="name" defaultValue={category?.name} maxLength={120} required />
+        {category && <label className="check"><input type="checkbox" name="active" defaultChecked={category.active} /> In use</label>}
         <ErrorNote>{error}</ErrorNote>
         <div className="actions">
-          <Button onClick={onClose} disabled={busy}>Hủy</Button>
-          <Button tone="primary" type="submit" busy={busy}>{category ? 'Lưu' : 'Thêm danh mục'}</Button>
+          <Button onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button tone="primary" type="submit" busy={busy}>{category ? 'Save' : 'Add category'}</Button>
         </div>
       </form>
     </Modal>
@@ -111,7 +111,7 @@ function CategoryForm({ category, onClose }: { category: Category | null; onClos
 }
 
 function ItemForm({ item, categories, onClose }: { item: MenuItem | null; categories: Category[]; onClose: () => void }) {
-  const { error, setError, busy, save } = useSave(onClose, 'Số món đã được dùng (kể cả bởi món ngừng bán), hoặc danh mục đã ngừng dùng.')
+  const { error, setError, busy, save } = useSave(onClose, 'That number is already taken (possibly by an item no longer on sale), or the category is not in use.')
   const selectId = useId()
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -120,10 +120,10 @@ function ItemForm({ item, categories, onClose }: { item: MenuItem | null; catego
     const category_id = String(form.get('category_id'))
     const price_cents = parseMoney(String(form.get('price')))
     const active = form.get('active') === 'on'
-    if (price_cents === null) return setError('Giá chưa đúng. Ví dụ: 12,50')
+    if (price_cents === null) return setError('That price is not valid. Example: 12.50')
     if (!item) {
       const menu_number = String(form.get('menu_number')).trim()
-      return void save(() => post('/menu/items', { menu_number, name, category_id, price_cents }), `Đã thêm món ${name}.`)
+      return void save(() => post('/menu/items', { menu_number, name, category_id, price_cents }), `${name} added.`)
     }
     const change = {
       ...(name !== item.name && { name }),
@@ -132,30 +132,30 @@ function ItemForm({ item, categories, onClose }: { item: MenuItem | null; catego
       ...(active !== item.active && { active }),
     }
     if (Object.keys(change).length === 0) return onClose()
-    void save(() => patch(`/menu/items/${item.id}`, change), 'Đã lưu món.')
+    void save(() => patch(`/menu/items/${item.id}`, change), 'Item saved.')
   }
   return (
-    <Modal title={item ? `Sửa món ${item.menu_number}` : 'Thêm món'} onClose={onClose} locked={busy}>
+    <Modal title={item ? `Edit item ${item.menu_number}` : 'Add item'} onClose={onClose} locked={busy}>
       <form className="stack" onSubmit={submit}>
         {!item && (
-          <Field label="Số món" name="menu_number" maxLength={12} pattern="[A-Za-z0-9]{1,12}" title="1–12 chữ cái không dấu hoặc chữ số"
-            hint="1–12 chữ hoặc số. Không đổi được sau khi tạo." autoCapitalize="characters" required />
+          <Field label="Item number" name="menu_number" maxLength={12} pattern="[A-Za-z0-9]{1,12}" title="1–12 unaccented letters or digits"
+            hint="1–12 letters or digits. Cannot be changed later." autoCapitalize="characters" required />
         )}
-        <Field label="Tên món" name="name" defaultValue={item?.name} maxLength={120} required />
-        <Field label="Giá (€)" name="price" inputMode="decimal" defaultValue={item ? moneyInput(item.price_cents) : ''} placeholder="12,50"
-          hint={item ? 'Giá mới chỉ áp dụng cho món gọi sau khi lưu.' : undefined} required />
+        <Field label="Item name" name="name" defaultValue={item?.name} maxLength={120} required />
+        <Field label="Price (€)" name="price" inputMode="decimal" defaultValue={item ? moneyInput(item.price_cents) : ''} placeholder="12.50"
+          hint={item ? 'The new price only applies to items ordered after saving.' : undefined} required />
         <div className="field">
-          <label htmlFor={selectId}>Danh mục</label>
+          <label htmlFor={selectId}>Category</label>
           <select id={selectId} name="category_id" defaultValue={item?.category.id}>
             {categories.filter((category) => category.active || category.id === item?.category.id)
               .map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
           </select>
         </div>
-        {item && <label className="check"><input type="checkbox" name="active" defaultChecked={item.active} /> Đang bán</label>}
+        {item && <label className="check"><input type="checkbox" name="active" defaultChecked={item.active} /> On sale</label>}
         <ErrorNote>{error}</ErrorNote>
         <div className="actions">
-          <Button onClick={onClose} disabled={busy}>Hủy</Button>
-          <Button tone="primary" type="submit" busy={busy}>{item ? 'Lưu' : 'Thêm món'}</Button>
+          <Button onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button tone="primary" type="submit" busy={busy}>{item ? 'Save' : 'Add item'}</Button>
         </div>
       </form>
     </Modal>

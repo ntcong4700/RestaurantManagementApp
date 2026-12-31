@@ -38,9 +38,9 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
     return (
       <main className="center-page">
         <div className="card">
-          <h1>Trang gặp lỗi</h1>
-          <p>Hãy tải lại. Dữ liệu đã gửi lên máy chủ vẫn được giữ.</p>
-          <button type="button" className="btn btn-primary" onClick={() => location.reload()}>Tải lại trang</button>
+          <h1>This page hit an error</h1>
+          <p>Reload to continue. Everything already sent to the server is safe.</p>
+          <button type="button" className="btn btn-primary" onClick={() => location.reload()}>Reload page</button>
         </div>
       </main>
     )

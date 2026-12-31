@@ -2,8 +2,8 @@
 
 ## Trạng thái
 
-Giao diện web tiếng Việt cho toàn bộ API hiện có, dùng được trên máy tính, máy tính
-bảng và điện thoại. React 19, TypeScript, Vite, React Router, TanStack Query; CSS thuần.
+Giao diện web **tiếng Anh** cho toàn bộ API hiện có, dùng được trên máy tính, máy tính
+bảng và điện thoại. Tiền hiện dạng `€12.99`, ngày giờ theo kiểu Anh, múi giờ Berlin. React 19, TypeScript, Vite, React Router, TanStack Query; CSS thuần.
 Backend không thay đổi.
 
 | Màn hình | Đường dẫn | Quyền |
@@ -46,7 +46,7 @@ là HTTP không mã hóa, chỉ dùng với dữ liệu thử.
 ## Hành vi cần biết
 
 - **Thu/hoàn tiền khi mất mạng:** key và nội dung được lưu trước khi gửi. Nếu không rõ
-  kết quả, màn hình hiện “Kiểm tra lại” và gửi đúng key cũ, kể cả sau khi tải lại trang,
+  kết quả, màn hình hiện “Check again” và gửi đúng key cũ, kể cả sau khi tải lại trang,
   nên không ghi hai lần. Trạng thái này nằm trong tab; đóng tab thì phải xem lịch sử
   thanh toán trước khi thu lại.
 - **Thu tiền** luôn gửi đúng các dòng và số lượng đang hiện, không dùng `pay_all`, để món
@@ -74,9 +74,9 @@ CI chạy các bước này trong `.github/workflows/frontend.yml`.
 
 ## Giới hạn
 
-- API **chưa có danh sách phiên đã đóng**. Trang “Phiên đã đóng” chỉ nhớ 50 phiên gần
+- API **chưa có danh sách phiên đã đóng**. Trang “Closed bills” chỉ nhớ 50 phiên gần
   nhất được đóng trên trình duyệt đó. Muốn tìm bill cũ từ máy khác cần thêm endpoint.
 - Chưa đóng gói để deploy: chưa có image/web server cho `frontend/dist`. Khi deploy cần
   HTTPS và reverse proxy phục vụ giao diện và `/api` trên cùng tên miền.
 - Backend giới hạn đăng nhập theo IP kết nối; qua proxy, mọi thiết bị bị tính chung.
-- Chưa in hóa đơn, chưa dùng offline, chưa có ngôn ngữ khác ngoài tiếng Việt.
+- Chưa in hóa đơn, chưa dùng offline, chưa có chức năng đổi ngôn ngữ.

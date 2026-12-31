@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError, fetchAll, post } from '../api'
 import { describe } from '../errors'
 import { useDraft } from '../draft'
-import { dateTime, money, tableName, time } from '../format'
+import { count, dateTime, money, tableName, time } from '../format'
 import { rememberSession } from '../recent'
 import type { OrderItem, Payment, Session } from '../types'
 import { Button, ErrorNote, Field, LoadError, Loading, Modal, Stepper, useToast } from '../ui'
@@ -43,8 +43,8 @@ function SessionView({ id }: { id: string }) {
   if (!session) {
     return (
       <>
-        <LoadError message={describe(query.error, { 400: 'Đường dẫn phiên không đúng.', 404: 'Không tìm thấy phiên này.' })} retry={() => void query.refetch()} />
-        <Link to="/">Về danh sách bàn</Link>
+        <LoadError message={describe(query.error, { 400: 'That bill link is not valid.', 404: 'This bill was not found.' })} retry={() => void query.refetch()} />
+        <Link to="/">Back to tables</Link>
       </>
     )
   }
@@ -52,16 +52,16 @@ function SessionView({ id }: { id: string }) {
   return (
     <>
       <div className="page-head">
-        <h1><Link to="/" className="back" aria-label="Về danh sách bàn">←</Link> {tableName(session.table.number)}</h1>
+        <h1><Link to="/" className="back" aria-label="Back to tables">←</Link> {tableName(session.table.number)}</h1>
         <p className="muted">
-          {open ? `Mở lúc ${time(session.opened_at)}` : `Đã đóng ${session.closed_at ? dateTime(session.closed_at) : ''}`}
+          {open ? `Opened at ${time(session.opened_at)}` : `Closed ${session.closed_at ? dateTime(session.closed_at) : ''}`}
         </p>
       </div>
-      {query.isError && <ErrorNote>{describe(query.error)} Hóa đơn bên dưới có thể đã cũ.</ErrorNote>}
+      {query.isError && <ErrorNote>{describe(query.error)} The bill below may be out of date.</ErrorNote>}
       {open && (
-        <div className="switch" role="group" aria-label="Chọn phần hiển thị">
-          <button type="button" aria-pressed={view === 'menu'} onClick={() => setView('menu')}>Gọi món</button>
-          <button type="button" aria-pressed={view === 'bill'} onClick={() => setView('bill')}>Hóa đơn {money(session.totals.remaining_cents)}</button>
+        <div className="switch" role="group" aria-label="Choose view">
+          <button type="button" aria-pressed={view === 'menu'} onClick={() => setView('menu')}>Order</button>
+          <button type="button" aria-pressed={view === 'bill'} onClick={() => setView('bill')}>Bill {money(session.totals.remaining_cents)}</button>
         </div>
       )}
       <div className={open ? 'session-grid' : 'session-grid single'} data-view={view}>
@@ -89,9 +89,9 @@ function Bill({ session, payments, onChanged }: {
   const visible = session.items.filter((item) => item.cancelled_qty < item.ordered_qty)
   const cancelled = session.items.filter((item) => item.cancelled_qty > 0)
   return (
-    <section className="bill" aria-label="Hóa đơn">
-      <h2>Hóa đơn</h2>
-      {session.items.length === 0 && <p className="muted">Chưa gọi món nào.</p>}
+    <section className="bill" aria-label="Bill">
+      <h2>Bill</h2>
+      {session.items.length === 0 && <p className="muted">Nothing ordered yet.</p>}
       <ul className="lines">
         {visible.map((item) => {
           const quantity = item.ordered_qty - item.cancelled_qty
@@ -102,46 +102,46 @@ function Bill({ session, payments, onChanged }: {
                 <strong>{item.name_snapshot}</strong>
                 <small>
                   {item.menu_number_snapshot} · {money(item.unit_price_cents)} · {time(item.created_at)}
-                  {item.paid_qty > 0 && ` · đã trả ${item.paid_qty}/${quantity}`}
+                  {item.paid_qty > 0 && ` · ${item.paid_qty}/${quantity} paid`}
                 </small>
               </div>
               <span className="amount">{money(item.unit_price_cents * quantity)}</span>
               {open && isRoot && item.remaining_qty > 0 && (
-                <Button tone="quiet" onClick={() => setDialog({ kind: 'cancel', item })} aria-label={`Hủy món ${item.name_snapshot}`}>Hủy</Button>
+                <Button tone="quiet" onClick={() => setDialog({ kind: 'cancel', item })} aria-label={`Cancel item ${item.name_snapshot}`}>Cancel</Button>
               )}
             </li>
           )
         })}
       </ul>
       {cancelled.length > 0 && (
-        <p className="muted small">Đã hủy: {cancelled.map((item) => `${item.cancelled_qty}× ${item.name_snapshot}`).join(', ')}</p>
+        <p className="muted small">Cancelled: {cancelled.map((item) => `${item.cancelled_qty}× ${item.name_snapshot}`).join(', ')}</p>
       )}
       <dl className="totals">
-        <div><dt>Tổng món</dt><dd>{money(totals.ordered_cents - totals.cancelled_cents)}</dd></div>
-        <div><dt>Đã trả</dt><dd>{money(totals.paid_cents)}</dd></div>
-        <div className="due"><dt>Còn lại</dt><dd>{money(totals.remaining_cents)}</dd></div>
+        <div><dt>Items total</dt><dd>{money(totals.ordered_cents - totals.cancelled_cents)}</dd></div>
+        <div><dt>Paid</dt><dd>{money(totals.paid_cents)}</dd></div>
+        <div className="due"><dt>Remaining</dt><dd>{money(totals.remaining_cents)}</dd></div>
       </dl>
-      {open && unsent > 0 && <p className="note note-warn">Còn {unsent} món chưa gửi, chưa tính vào hóa đơn.</p>}
+      {open && unsent > 0 && <p className="note note-warn">{count(unsent, 'item')} not sent yet, so not on this bill.</p>}
       {/* Also shown when closed if a payment result is still unresolved. */}
       <PayPanel key={user?.id} session={session} userId={user?.id ?? ''} onChanged={onChanged} />
-      {open && session.can_close && <Button className="wide" onClick={() => setDialog({ kind: 'close' })}>Đóng bàn</Button>}
+      {open && session.can_close && <Button className="wide" onClick={() => setDialog({ kind: 'close' })}>Close table</Button>}
 
-      {payments.isError && <LoadError message={`Chưa tải được lịch sử thanh toán. ${describe(payments.error)}`} retry={() => void payments.refetch()} />}
+      {payments.isError && <LoadError message={`Could not load the payment history. ${describe(payments.error)}`} retry={() => void payments.refetch()} />}
       {!!payments.data?.length && (
         <>
-          <h3>Thanh toán</h3>
+          <h3>Payments</h3>
           <ul className="lines payments">
             {payments.data.map((payment) => (
               <li key={payment.id}>
                 <div>
-                  <strong>{payment.method === 'cash' ? 'Tiền mặt' : 'Thẻ'}</strong>
+                  <strong>{payment.method === 'cash' ? 'Cash' : 'Card'}</strong>
                   <small>
-                    {dateTime(payment.created_at)}{payment.collected_by === user?.id && ' · bạn thu'}
-                    <br />{payment.allocations.map((line) => `${line.quantity}× ${names.get(line.order_item_id) ?? 'món'}`).join(', ')}
+                    {dateTime(payment.created_at)}{payment.collected_by === user?.id && ' · collected by you'}
+                    <br />{payment.allocations.map((line) => `${line.quantity}× ${names.get(line.order_item_id) ?? 'item'}`).join(', ')}
                   </small>
                 </div>
                 <span className="amount">{money(payment.amount_cents)}</span>
-                {isRoot && <Button tone="quiet" onClick={() => setDialog({ kind: 'refund', payment })} aria-label={`Hoàn tiền ${money(payment.amount_cents)}`}>Hoàn tiền</Button>}
+                {isRoot && <Button tone="quiet" onClick={() => setDialog({ kind: 'refund', payment })} aria-label={`Refund ${money(payment.amount_cents)}`}>Refund</Button>}
               </li>
             ))}
           </ul>
@@ -167,33 +167,33 @@ function CancelDialog({ session, item, onClose, onChanged }: { session: Session;
   const toast = useToast()
   const quantity = Math.min(wanted, remaining)
   async function submit() {
-    if (!reason.trim()) return setError('Hãy ghi lý do hủy.')
+    if (!reason.trim()) return setError('Enter a reason for cancelling.')
     setBusy(true)
     setError('')
     try {
       await post(`/sessions/${session.id}/items/${item.id}/cancellations`, { quantity, reason: reason.trim() })
-      toast(`Đã hủy ${quantity}× ${item.name_snapshot}.`)
+      toast(`Cancelled ${quantity}× ${item.name_snapshot}.`)
       onClose()
     } catch (failure) {
       const unclear = failure instanceof ApiError && failure.unknownOutcome
       setUnknown(unclear)
       setError(unclear
-        ? 'Chưa rõ món đã được hủy chưa. Đóng hộp thoại và kiểm tra hóa đơn trước khi hủy lại.'
-        : describe(failure, { 409: 'Món vừa được thanh toán hoặc hủy. Hãy xem lại hóa đơn.' }))
+        ? 'It is unclear whether the item was cancelled. Close this dialog and check the bill before trying again.'
+        : describe(failure, { 409: 'This item was just paid or cancelled. Check the bill.' }))
       setBusy(false)
     }
     void onChanged()
   }
   return (
-    <Modal title={`Hủy ${item.name_snapshot}`} onClose={onClose} locked={busy}>
+    <Modal title={`Cancel ${item.name_snapshot}`} onClose={onClose} locked={busy}>
       <div className="stack">
-        <div className="pick"><span>Số lượng hủy (còn {remaining} chưa trả)</span>
+        <div className="pick"><span>Quantity to cancel ({remaining} unpaid)</span>
           <Stepper label={item.name_snapshot} value={quantity} min={1} max={remaining} onChange={setQuantity} /></div>
-        <Field label="Lý do" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} placeholder="Ví dụ: khách đổi món" />
+        <Field label="Reason" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} placeholder="For example: guest changed their mind" />
         <ErrorNote>{error}</ErrorNote>
         <div className="actions">
-          <Button onClick={onClose} disabled={busy}>Giữ món</Button>
-          <Button tone="danger" onClick={submit} busy={busy} disabled={unknown || remaining === 0}>Hủy {quantity} món</Button>
+          <Button onClick={onClose} disabled={busy}>Keep item</Button>
+          <Button tone="danger" onClick={submit} busy={busy} disabled={unknown || remaining === 0}>Cancel {count(quantity, 'item')}</Button>
         </div>
       </div>
     </Modal>
@@ -214,21 +214,21 @@ function CloseDialog({ session, onClose, onChanged }: { session: Session; onClos
       client.setQueryData(['session', session.id], closed)
       rememberSession({ id: closed.id, table: closed.table.number, closedAt: closed.closed_at ?? new Date().toISOString() })
       void client.invalidateQueries({ queryKey: ['tables'] })
-      toast(`Đã đóng ${tableName(session.table.number)}.`)
+      toast(`${tableName(session.table.number)} closed.`)
       void navigate('/')
     } catch (failure) {
-      setError(describe(failure, { 409: 'Chưa đóng được: có món mới chưa thanh toán, hoặc bàn đã được đóng.' }))
+      setError(describe(failure, { 409: 'Could not close: there are new unpaid items, or the table is already closed.' }))
       setBusy(false)
       void onChanged()
     }
   }
   return (
-    <Modal title={`Đóng ${tableName(session.table.number)}?`} onClose={onClose} locked={busy}>
-      <p>{session.items.length === 0 ? 'Bàn chưa gọi món nào.' : 'Mọi món đã được thanh toán hoặc hủy.'} Bàn sẽ trở lại trạng thái trống.</p>
+    <Modal title={`Close ${tableName(session.table.number)}?`} onClose={onClose} locked={busy}>
+      <p>{session.items.length === 0 ? 'Nothing was ordered at this table.' : 'Every item has been paid or cancelled.'} The table will be free again.</p>
       <ErrorNote>{error}</ErrorNote>
       <div className="actions">
-        <Button onClick={onClose} disabled={busy}>Chưa đóng</Button>
-        <Button tone="primary" onClick={submit} busy={busy}>Đóng bàn</Button>
+        <Button onClick={onClose} disabled={busy}>Keep open</Button>
+        <Button tone="primary" onClick={submit} busy={busy}>Close table</Button>
       </div>
     </Modal>
   )

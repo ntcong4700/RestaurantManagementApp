@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, fetchAll, getGrant, setGrant } from './api'
 import { addToDraft, draftState, forgetMemory, sendDraft } from './draft'
-import { addDays, businessDate, daysInclusive, fold, moneyInput, parseMoney, passwordOk, randomText, tableName } from './format'
+import { addDays, businessDate, daysInclusive, fold, moneyInput, parseMoney, passwordOk, randomText, shortDate, tableName } from './format'
 import { readIntent, runIntent } from './intent'
 import type { Grant, MenuItem } from './types'
 
@@ -33,11 +33,12 @@ describe('format', () => {
     expect(businessDate(new Date('2026-06-30T22:30:00Z'))).toBe('2026-07-01')
     expect(businessDate(new Date('2026-12-31T22:30:00Z'))).toBe('2026-12-31')
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28')
+    expect(shortDate('2026-12-25')).toBe('25 Dec')
     expect(daysInclusive('2026-03-28', '2026-03-30')).toBe(3)
   })
   it('folds Vietnamese text and counts password bytes', () => {
     expect(fold('Phở Đặc Biệt')).toBe('pho dac biet')
-    expect(['2', 'Bàn 2', 'ban2', 'Bancony'].map(tableName)).toEqual(['Bàn 2', 'Bàn 2', 'ban2', 'Bàn Bancony'])
+    expect(['2', 'Table 2', 'Bàn 2', 'Tablet'].map(tableName)).toEqual(['Table 2', 'Table 2', 'Bàn 2', 'Table Tablet'])
     expect(passwordOk('a'.repeat(11))).toBe(false)
     expect(passwordOk('ổ'.repeat(4))).toBe(true)
     expect(randomText(32)).toMatch(/^[A-Za-z0-9]{32}$/)
