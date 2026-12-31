@@ -623,3 +623,54 @@ func TestInvalidDatabaseURL(t *testing.T) {
 		t.Fatal("invalid database URL must produce a sanitized error")
 	}
 }
+
+func TestMenuSizesMigrationKeepsMenuAndBills(t *testing.T) {
+	pool, dsn := testutil.Postgres(t)
+	runner, err := New(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runner.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, err := runner.provider.UpTo(ctx, 9); err != nil {
+		t.Fatal(err)
+	}
+	user, table, session, item := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	order := `INSERT INTO order_items (id,session_id,menu_item_id,menu_number_snapshot,name_snapshot,unit_price_cents,currency,ordered_qty,created_by)
+		VALUES (gen_random_uuid(),$1,$2,'01',$3,$4,'EUR',1,$5)`
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO users (id,username,password_hash,role) VALUES ($1,'owner','hash','root')`, user)
+	for _, name := range []string{"Getränke", "Nachtisch", "Hauptspeisen", "Vorspeisen"} {
+		exec(`INSERT INTO menu_categories (id,name) VALUES (gen_random_uuid(),$1)`, name)
+	}
+	exec(`INSERT INTO menu_items (id,category_id,menu_number,name,price_cents) SELECT $1,id,'01','Existing',1299 FROM menu_categories WHERE name='Hauptspeisen'`, item)
+	exec(`INSERT INTO restaurant_tables (id,number) VALUES ($1,'T1')`, table)
+	exec(`INSERT INTO dining_sessions (id,table_id,opened_by) VALUES ($1,$2,$3)`, session, table, user)
+	exec(order, session, item, "Existing", 1299, user)
+	if err := runner.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var names string
+	if err := pool.QueryRow(ctx, "SELECT string_agg(name,',' ORDER BY position) FROM menu_categories").Scan(&names); err != nil ||
+		names != "Vorspeisen,Hauptspeisen,Nachtisch,Getränke" {
+		t.Fatalf("initial menu order: %q %v", names, err)
+	}
+	exec(order, session, item, "Existing", 1299, user)
+	if _, err := runner.provider.DownTo(ctx, 9); err != nil {
+		t.Fatal(err)
+	}
+	exec(order, session, item, "Existing", 1299, user)
+	var count int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM order_items WHERE unit_price_cents=1299").Scan(&count); err != nil || count != 3 {
+		t.Fatalf("bills changed: %d %v", count, err)
+	}
+	if err := runner.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+}

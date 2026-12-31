@@ -23,6 +23,7 @@ type MenuUseCases interface {
 	CreateItem(context.Context, string, domain.NewItem) (domain.Item, error)
 	UpdateItem(context.Context, string, string, domain.ItemPatch) (domain.Item, error)
 	ListItems(context.Context, string, domain.Filter) (domain.ItemPage, error)
+	Import(context.Context, string, []domain.ImportCategory) (domain.ImportResult, error)
 }
 
 func WithMenu(menu MenuUseCases) Option {
@@ -34,6 +35,7 @@ func WithMenu(menu MenuUseCases) Option {
 		r.With(h.guard(true)).Patch("/api/v1/menu/categories/{id}", h.updateCategory)
 		r.With(h.guard(true)).Post("/api/v1/menu/items", h.createItem)
 		r.With(h.guard(true)).Patch("/api/v1/menu/items/{id}", h.updateItem)
+		r.With(h.guard(true)).Post("/api/v1/menu/import", h.importMenu)
 	}
 }
 
@@ -74,13 +76,13 @@ func menuError(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func categoryResponse(c domain.Category) map[string]any {
-	return map[string]any{"id": c.ID, "name": c.Name, "active": c.Active, "created_at": c.CreatedAt}
+	return map[string]any{"id": c.ID, "name": c.Name, "active": c.Active, "position": c.Position, "created_at": c.CreatedAt}
 }
 
 func menuItemResponse(i domain.Item) map[string]any {
 	return map[string]any{
 		"id": i.ID, "menu_number": i.MenuNumber, "name": i.Name, "price_cents": i.PriceCents,
-		"currency": i.Currency, "active": i.Active, "category": categoryResponse(i.Category), "created_at": i.CreatedAt,
+		"sizes": i.Sizes, "currency": i.Currency, "active": i.Active, "category": categoryResponse(i.Category), "created_at": i.CreatedAt,
 	}
 }
 
@@ -176,19 +178,21 @@ func (h *menuHandler) createCategory(w http.ResponseWriter, r *http.Request) {
 
 func (h *menuHandler) updateCategory(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Name   json.RawMessage `json:"name"`
-		Active json.RawMessage `json:"active"`
+		Name     json.RawMessage `json:"name"`
+		Active   json.RawMessage `json:"active"`
+		Position json.RawMessage `json:"position"`
 	}
 	if !decodeAuth(w, r, &body) {
 		return
 	}
 	name, err1 := optionalJSONField[string](body.Name)
 	active, err2 := optionalJSONField[bool](body.Active)
-	if err1 != nil || err2 != nil {
+	position, err3 := optionalJSONField[int](body.Position)
+	if err1 != nil || err2 != nil || err3 != nil {
 		menuError(w, r, domain.ErrInvalidInput)
 		return
 	}
-	category, err := h.menu.UpdateCategory(r.Context(), bearer(r), chi.URLParam(r, "id"), domain.CategoryPatch{Name: name, Active: active})
+	category, err := h.menu.UpdateCategory(r.Context(), bearer(r), chi.URLParam(r, "id"), domain.CategoryPatch{Name: name, Active: active, Position: position})
 	if err != nil {
 		menuError(w, r, err)
 		return
@@ -196,23 +200,90 @@ func (h *menuHandler) updateCategory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, categoryResponse(category))
 }
 
+type itemContent struct {
+	MenuNumber string      `json:"menu_number"`
+	Name       string      `json:"name"`
+	PriceCents *int64      `json:"price_cents"`
+	Sizes      []sizeInput `json:"sizes"`
+}
+
+type sizeInput struct {
+	Name       string `json:"name"`
+	PriceCents *int64 `json:"price_cents"`
+}
+
+func menuSizes(input []sizeInput) ([]domain.Size, error) {
+	sizes := make([]domain.Size, 0, len(input))
+	for _, size := range input {
+		if size.PriceCents == nil {
+			return nil, domain.ErrInvalidInput
+		}
+		sizes = append(sizes, domain.Size{Name: size.Name, PriceCents: *size.PriceCents})
+	}
+	return sizes, nil
+}
+
+// newItem requires either one price or sizes, never both.
+func (c itemContent) newItem() (domain.NewItem, error) {
+	item := domain.NewItem{MenuNumber: c.MenuNumber, Name: c.Name}
+	if (c.PriceCents == nil) == (len(c.Sizes) == 0) {
+		return item, domain.ErrInvalidInput
+	}
+	if c.PriceCents != nil {
+		item.PriceCents = *c.PriceCents
+	}
+	var err error
+	item.Sizes, err = menuSizes(c.Sizes)
+	return item, err
+}
+
+func (h *menuHandler) importMenu(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Categories []struct {
+			Name  string        `json:"name"`
+			Items []itemContent `json:"items"`
+		} `json:"categories"`
+	}
+	if !decodeJSON(w, r, &body, 1024) {
+		return
+	}
+	categories := make([]domain.ImportCategory, 0, len(body.Categories))
+	for _, group := range body.Categories {
+		category := domain.ImportCategory{Name: group.Name}
+		for _, content := range group.Items {
+			item, err := content.newItem()
+			if err != nil {
+				menuError(w, r, err)
+				return
+			}
+			category.Items = append(category.Items, item)
+		}
+		categories = append(categories, category)
+	}
+	result, err := h.menu.Import(r.Context(), bearer(r), categories)
+	if err != nil {
+		menuError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"categories_created": result.CategoriesCreated,
+		"created": result.Created, "updated": result.Updated, "unchanged": result.Unchanged})
+}
+
 func (h *menuHandler) createItem(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		MenuNumber string `json:"menu_number"`
-		Name       string `json:"name"`
+		itemContent
 		CategoryID string `json:"category_id"`
-		PriceCents *int64 `json:"price_cents"`
 	}
 	if !decodeAuth(w, r, &body) {
 		return
 	}
-	if body.PriceCents == nil {
-		menuError(w, r, domain.ErrInvalidInput)
+	input, err := body.newItem()
+	if err != nil {
+		menuError(w, r, err)
 		return
 	}
-	item, err := h.menu.CreateItem(r.Context(), bearer(r), domain.NewItem{
-		MenuNumber: body.MenuNumber, Name: body.Name, CategoryID: body.CategoryID, PriceCents: *body.PriceCents,
-	})
+	input.CategoryID = body.CategoryID
+	item, err := h.menu.CreateItem(r.Context(), bearer(r), input)
 	if err != nil {
 		menuError(w, r, err)
 		return
@@ -224,6 +295,7 @@ func (h *menuHandler) updateItem(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name       json.RawMessage `json:"name"`
 		PriceCents json.RawMessage `json:"price_cents"`
+		Sizes      json.RawMessage `json:"sizes"`
 		CategoryID json.RawMessage `json:"category_id"`
 		Active     json.RawMessage `json:"active"`
 	}
@@ -234,12 +306,22 @@ func (h *menuHandler) updateItem(w http.ResponseWriter, r *http.Request) {
 	price, err2 := optionalJSONField[int64](body.PriceCents)
 	category, err3 := optionalJSONField[string](body.CategoryID)
 	active, err4 := optionalJSONField[bool](body.Active)
-	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
+	sizeInputs, err5 := optionalJSONField[[]sizeInput](body.Sizes)
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || err5 != nil {
 		menuError(w, r, domain.ErrInvalidInput)
 		return
 	}
+	var sizes *[]domain.Size
+	if sizeInputs != nil {
+		list, err := menuSizes(*sizeInputs)
+		if err != nil {
+			menuError(w, r, err)
+			return
+		}
+		sizes = &list
+	}
 	item, err := h.menu.UpdateItem(r.Context(), bearer(r), chi.URLParam(r, "id"),
-		domain.ItemPatch{Name: name, PriceCents: price, CategoryID: category, Active: active})
+		domain.ItemPatch{Name: name, PriceCents: price, Sizes: sizes, CategoryID: category, Active: active})
 	if err != nil {
 		menuError(w, r, err)
 		return

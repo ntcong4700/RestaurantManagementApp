@@ -26,6 +26,8 @@ Migration `00008_refunds.sql` ở [phần 10](10-refund-lifecycle.md) thêm refu
 và mở rộng cache, giữ payment receipt/ledger hiện có; down 8 xóa refund history/cache.
 Migration `00009_report_indexes.sql` ở [phần 11](11-revenue-reports.md) chỉ thêm
 index phục vụ report; up/down không sửa financial rows hoặc cache.
+Migration `00010_menu_sizes_order.sql` ở [phần 06](06-menu-management.md) thêm thứ tự danh mục
+và size món; giữ menu/order hiện có. Down 10 xóa size và thứ tự, bill cũ vẫn giữ nguyên.
 Không seed user, password mặc định hoặc root. Bootstrap root qua CLI kín được
 triển khai ở [phần 03](03-root-bootstrap.md); schema trước bootstrap có thể có **0 root**, nhưng không thể có
 hơn **1 root hoạt động**.

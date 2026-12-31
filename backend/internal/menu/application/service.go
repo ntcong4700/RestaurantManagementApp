@@ -23,6 +23,7 @@ type Store interface {
 	CreateItem(context.Context, auth.Actor, domain.NewItem, time.Time) (domain.Item, error)
 	UpdateItem(context.Context, auth.Actor, string, domain.ItemPatch, time.Time) (domain.Item, error)
 	ListItems(context.Context, auth.Actor, domain.Filter, time.Time) (domain.ItemPage, error)
+	Import(context.Context, auth.Actor, []domain.ImportCategory, time.Time) (domain.ImportResult, error)
 }
 
 type Service struct {
@@ -124,6 +125,19 @@ func (s *Service) UpdateItem(ctx context.Context, access, id string, patch domai
 		return domain.Item{}, err
 	}
 	return s.store.UpdateItem(ctx, actor, id, patch, s.currentTime())
+}
+
+// Import adds or updates items by number, all or nothing. Items not listed stay as they are.
+func (s *Service) Import(ctx context.Context, access string, categories []domain.ImportCategory) (domain.ImportResult, error) {
+	actor, err := s.authorize(ctx, access, true)
+	if err != nil {
+		return domain.ImportResult{}, err
+	}
+	categories, err = domain.NormalizeImport(categories)
+	if err != nil {
+		return domain.ImportResult{}, err
+	}
+	return s.store.Import(ctx, actor, categories, s.currentTime())
 }
 
 func (s *Service) ListItems(ctx context.Context, access string, filter domain.Filter) (domain.ItemPage, error) {

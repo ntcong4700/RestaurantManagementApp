@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, fetchAll } from '../api'
 import { addToDraft, editDraft, sendDraft, useDraft, type DraftLine } from '../draft'
 import { describe } from '../errors'
-import { count, fold, money } from '../format'
-import type { MenuItem } from '../types'
-import { Button, ErrorNote, LoadError, Loading, Stepper, useToast } from '../ui'
+import { count, fold, itemPrice, money } from '../format'
+import type { MenuItem, Size } from '../types'
+import { Button, ErrorNote, LoadError, Loading, Modal, Stepper, useToast } from '../ui'
 
 const matches = (item: MenuItem, needle: string) => fold(`${item.menu_number} ${item.name}`).includes(needle)
 
@@ -22,12 +22,13 @@ export function OrderEntry({ sessionId, onChanged }: { sessionId: string; onChan
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
   const [error, setError] = useState('')
+  const [choosing, setChoosing] = useState<MenuItem[]>([]) // waiting for a size, oldest first
   const toast = useToast()
   const menu = useQuery({ queryKey: ['menu', 'items'], queryFn: () => fetchAll<MenuItem>('/menu/items'), staleTime: 30_000 })
 
   const items = menu.data ?? []
+  // The API returns the menu in order: categories, then item numbers.
   const categories = [...new Map(items.map((item) => [item.category.id, item.category.name]))]
-    .toSorted((a, b) => a[1].localeCompare(b[1], 'en'))
   const needle = fold(search.trim())
   const exact = items.find((item) => fold(item.menu_number) === needle)
   const shown = items
@@ -36,7 +37,8 @@ export function OrderEntry({ sessionId, onChanged }: { sessionId: string; onChan
 
   function add(item: MenuItem) {
     setError('')
-    addToDraft(sessionId, item)
+    if (item.sizes.length) setChoosing((waiting) => [...waiting, item])
+    else addToDraft(sessionId, item)
   }
   const replace = (line: DraftLine, next: DraftLine | null) =>
     editDraft(sessionId, (lines) => lines.flatMap((other) => (other !== line ? [other] : next ? [next] : [])))
@@ -65,7 +67,7 @@ export function OrderEntry({ sessionId, onChanged }: { sessionId: string; onChan
         ? `Connection lost while sending “${failed.name}”. It may already be on the bill.`
         : `Could not send “${failed.name}”. ${describe(failure, {
             404: 'The item no longer exists.',
-            409: 'The item was just taken off sale, or the table is fully paid or closed.',
+            409: 'The item or its size was just changed or taken off sale, or the table is fully paid or closed.',
           })}`)
       if (!unclear) void menu.refetch()
     }
@@ -94,24 +96,25 @@ export function OrderEntry({ sessionId, onChanged }: { sessionId: string; onChan
       {menu.isPending && <Loading label="Loading menu…" />}
       {menu.isError && !menu.data && <LoadError message={describe(menu.error)} retry={() => void menu.refetch()} />}
       {menu.data && shown.length === 0 && <p className="empty">{needle ? `No items match “${search.trim()}”.` : 'The menu has no items yet.'}</p>}
-      <ul className="menu-grid">
-        {shown.map((item) => (
-          <li key={item.id}>
-            <button type="button" onClick={() => add(item)} disabled={busy}>
-              <span className="num">{item.menu_number}</span>
-              <strong>{item.name}</strong>
-              <span className="amount">{money(item.price_cents)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {needle || category || categories.length < 2 ? <MenuGrid items={shown} disabled={busy} onPick={add} /> : categories.map(([id, name]) => (
+        <section key={id} className="group" aria-label={name}>
+          <h2>{name}</h2>
+          <MenuGrid items={shown.filter((item) => item.category.id === id)} disabled={busy} onPick={add} />
+        </section>
+      ))}
+      {choosing[0] && (
+        <SizePicker key={choosing.length} item={choosing[0]} onDone={(size) => {
+          if (size) addToDraft(sessionId, choosing[0]!, size)
+          setChoosing((waiting) => waiting.slice(1))
+        }} />
+      )}
       {(draft.length > 0 || error) && (
         <div className="draft">
           <ErrorNote>{error}</ErrorNote>
           {draft.length > 0 && <h3>Not sent yet</h3>}
           <ul>
             {draft.map((line, index) => (
-              <li key={`${line.id}-${index}`}>
+              <li key={`${line.id}-${line.size ?? ''}-${index}`}>
                 <span><strong>{line.name}</strong> <small>{money(line.price * line.quantity)}</small></span>
                 {line.unsure && !busy ? (
                   <span className="actions">
@@ -131,5 +134,38 @@ export function OrderEntry({ sessionId, onChanged }: { sessionId: string; onChan
         </div>
       )}
     </section>
+  )
+}
+
+function MenuGrid({ items, disabled, onPick }: { items: MenuItem[]; disabled: boolean; onPick: (item: MenuItem) => void }) {
+  return (
+    <ul className="menu-grid">
+      {items.map((item) => (
+        <li key={item.id}>
+          <button type="button" onClick={() => onPick(item)} disabled={disabled}>
+            <span className="num">{item.menu_number}</span>
+            <strong>{item.name}</strong>
+            <span className={item.sizes.length ? 'small' : 'amount'}>{itemPrice(item)}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function SizePicker({ item, onDone }: { item: MenuItem; onDone: (size?: Size) => void }) {
+  const first = useRef<HTMLButtonElement>(null)
+  // After the dialog opened: Enter then takes the first size instead of closing.
+  useEffect(() => first.current?.focus(), [])
+  return (
+    <Modal title={`${item.menu_number} ${item.name}`} onClose={() => onDone()}>
+      <div className="stack" role="group" aria-label="Choose a size">
+        {item.sizes.map((size, index) => (
+          <button key={size.name} ref={index === 0 ? first : undefined} type="button" className="btn wide size" onClick={() => onDone(size)}>
+            <span>{size.name}</span> <span className="amount">{money(size.price_cents)}</span>
+          </button>
+        ))}
+      </div>
+    </Modal>
   )
 }

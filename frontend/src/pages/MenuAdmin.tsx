@@ -1,18 +1,32 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import { fetchAll, patch, post } from '../api'
 import { describe } from '../errors'
-import { fold, money, moneyInput, parseMoney } from '../format'
-import type { Category, MenuItem } from '../types'
+import { fold, itemPrice, moneyInput, parseMoney } from '../format'
+import type { Category, MenuItem, Size } from '../types'
 import { Button, ErrorNote, Field, LoadError, Loading, Modal, useToast } from '../ui'
+import { MenuImport } from './MenuImport'
 
-type Editing = { kind: 'item'; item: MenuItem | null } | { kind: 'category'; category: Category | null }
+type Editing = { kind: 'item'; item: MenuItem | null } | { kind: 'category'; category: Category | null } | { kind: 'import' }
 
 export function MenuAdmin() {
   const [editing, setEditing] = useState<Editing | null>(null)
   const [search, setSearch] = useState('')
   const categories = useQuery({ queryKey: ['menu', 'categories', 'all'], queryFn: () => fetchAll<Category>('/menu/categories?active=all') })
   const items = useQuery({ queryKey: ['menu', 'items', 'all'], queryFn: () => fetchAll<MenuItem>('/menu/items?active=all') })
+  const client = useQueryClient()
+  const toast = useToast()
+  const [moving, setMoving] = useState(false)
+  async function move(category: Category, position: number) {
+    setMoving(true)
+    try {
+      await patch(`/menu/categories/${category.id}`, { position })
+    } catch (failure) {
+      toast(describe(failure))
+    }
+    await client.invalidateQueries({ queryKey: ['menu'] })
+    setMoving(false)
+  }
   const failed = [categories, items].find((query) => query.isError)
   if (failed) return <LoadError message={describe(failed.error)} retry={() => { void categories.refetch(); void items.refetch() }} />
   if (!categories.data || !items.data) return <Loading />
@@ -24,14 +38,15 @@ export function MenuAdmin() {
       <div className="page-head">
         <h1>Menu</h1>
         <div className="actions">
+          <Button onClick={() => setEditing({ kind: 'import' })}>Import JSON</Button>
           <Button onClick={() => setEditing({ kind: 'category', category: null })}>Add category</Button>
           <Button tone="primary" disabled={!hasActive} onClick={() => setEditing({ kind: 'item', item: null })}>Add item</Button>
         </div>
       </div>
       {categories.data.length === 0
-        ? <p className="empty">Add a category first (for example “Main courses”), then add items.</p>
+        ? <p className="empty">Add a category first (for example “Main courses”), then add items. Or import a whole menu from JSON.</p>
         : <Field label="Find an item" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Item number or name" />}
-      {categories.data.map((category) => {
+      {categories.data.map((category, index) => {
         const own = shown.filter((item) => item.category.id === category.id)
         if (needle && own.length === 0) return null
         return (
@@ -40,6 +55,12 @@ export function MenuAdmin() {
               <h2>{category.name}</h2>
               {!category.active && <span className="tag">Not in use</span>}
               <Button tone="quiet" onClick={() => setEditing({ kind: 'category', category })} aria-label={`Edit category ${category.name}`}>Edit</Button>
+              {!needle && (
+                <>
+                  <Button tone="quiet" disabled={moving || index === 0} onClick={() => void move(category, index)} aria-label={`Move ${category.name} up`}>↑</Button>
+                  <Button tone="quiet" disabled={moving || index === categories.data.length - 1} onClick={() => void move(category, index + 2)} aria-label={`Move ${category.name} down`}>↓</Button>
+                </>
+              )}
             </header>
             {own.length === 0 ? <p className="muted">No items yet.</p> : (
               <ul className="rows">
@@ -47,7 +68,7 @@ export function MenuAdmin() {
                   <li key={item.id} className={item.active ? '' : 'inactive'}>
                     <span className="num">{item.menu_number}</span>
                     <strong>{item.name}</strong>
-                    <span>{item.active ? money(item.price_cents) : 'Not on sale'}</span>
+                    <span>{item.active ? itemPrice(item) : 'Not on sale'}</span>
                     <Button onClick={() => setEditing({ kind: 'item', item })} aria-label={`Edit item ${item.name}`}>Edit</Button>
                   </li>
                 ))}
@@ -57,6 +78,7 @@ export function MenuAdmin() {
         )
       })}
       {editing?.kind === 'item' && <ItemForm item={editing.item} categories={categories.data} onClose={() => setEditing(null)} />}
+      {editing?.kind === 'import' && <MenuImport categories={categories.data} items={items.data} onClose={() => setEditing(null)} />}
       {editing?.kind === 'category' && <CategoryForm category={editing.category} onClose={() => setEditing(null)} />}
     </>
   )
@@ -113,21 +135,34 @@ function CategoryForm({ category, onClose }: { category: Category | null; onClos
 function ItemForm({ item, categories, onClose }: { item: MenuItem | null; categories: Category[]; onClose: () => void }) {
   const { error, setError, busy, save } = useSave(onClose, 'That number is already taken (possibly by an item no longer on sale), or the category is not in use.')
   const selectId = useId()
+  const nextKey = useRef(0)
+  const row = (size?: Size) => ({ key: nextKey.current++, name: size?.name ?? '', price: size ? moneyInput(size.price_cents) : '' })
+  const [rows, setRows] = useState(() => (item?.sizes ?? []).map(row))
+  const edit = (key: number, change: { name?: string; price?: string }) =>
+    setRows((all) => all.map((other) => (other.key === key ? { ...other, ...change } : other)))
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const name = String(form.get('name')).trim()
     const category_id = String(form.get('category_id'))
-    const price_cents = parseMoney(String(form.get('price')))
+    const sizes: Size[] = []
+    for (const { name: size, price } of rows) {
+      const cents = parseMoney(price)
+      if (cents === null) return setError(`The price of size “${size.trim()}” is not valid. Example: 12.50`)
+      if (sizes.some((other) => other.name.toLowerCase() === size.trim().toLowerCase())) return setError(`Size “${size.trim()}” is listed twice.`)
+      sizes.push({ name: size.trim(), price_cents: cents })
+    }
+    const price_cents = rows.length ? 0 : parseMoney(String(form.get('price')))
     const active = form.get('active') === 'on'
     if (price_cents === null) return setError('That price is not valid. Example: 12.50')
     if (!item) {
       const menu_number = String(form.get('menu_number')).trim()
-      return void save(() => post('/menu/items', { menu_number, name, category_id, price_cents }), `${name} added.`)
+      return void save(() => post('/menu/items', { menu_number, name, category_id, ...(sizes.length ? { sizes } : { price_cents }) }), `${name} added.`)
     }
     const change = {
       ...(name !== item.name && { name }),
-      ...(price_cents !== item.price_cents && { price_cents }),
+      ...(JSON.stringify(sizes) !== JSON.stringify(item.sizes.map(({ name, price_cents }) => ({ name, price_cents }))) && { sizes }),
+      ...(!sizes.length && price_cents !== item.price_cents && { price_cents }),
       ...(category_id !== item.category.id && { category_id }),
       ...(active !== item.active && { active }),
     }
@@ -142,8 +177,20 @@ function ItemForm({ item, categories, onClose }: { item: MenuItem | null; catego
             hint="1–12 letters or digits. Cannot be changed later." autoCapitalize="characters" required />
         )}
         <Field label="Item name" name="name" defaultValue={item?.name} maxLength={120} required />
-        <Field label="Price (€)" name="price" inputMode="decimal" defaultValue={item ? moneyInput(item.price_cents) : ''} placeholder="12.50"
-          hint={item ? 'The new price only applies to items ordered after saving.' : undefined} required />
+        {rows.length === 0 && (
+          <Field label="Price (€)" name="price" inputMode="decimal" defaultValue={item ? moneyInput(item.price_cents) : ''} placeholder="12.50" required />
+        )}
+        {rows.map(({ key, name, price }, index) => (
+          <div key={key} className="size-row">
+            <Field label={`Size ${index + 1}`} value={name} onChange={(event) => edit(key, { name: event.target.value })} maxLength={30} placeholder={index ? 'Groß' : 'Klein'} required />
+            <Field label={`Price ${index + 1} (€)`} value={price} onChange={(event) => edit(key, { price: event.target.value })} inputMode="decimal" placeholder="12.50" required />
+            <Button tone="quiet" onClick={() => setRows((all) => all.filter((other) => other.key !== key))} aria-label={`Remove size ${index + 1}`}>✕</Button>
+          </div>
+        ))}
+        {rows.length < 10 && (
+          <Button onClick={() => setRows((all) => (all.length ? [...all, row()] : [row(), row()]))}>{rows.length ? 'Add another size' : 'Different sizes and prices'}</Button>
+        )}
+        {item && <small>New prices only apply to items ordered after saving.</small>}
         <div className="field">
           <label htmlFor={selectId}>Category</label>
           <select id={selectId} name="category_id" defaultValue={item?.category.id}>

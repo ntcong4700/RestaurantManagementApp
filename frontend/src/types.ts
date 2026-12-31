@@ -15,12 +15,14 @@ export type Table = {
   status: 'available' | 'occupied'
   current_session_id: string | null
 }
-export type Category = { id: string; name: string; active: boolean }
+export type Category = { id: string; name: string; active: boolean; position: number }
+export type Size = { name: string; price_cents: number }
 export type MenuItem = {
   id: string
   menu_number: string
   name: string
-  price_cents: number
+  price_cents: number // the lowest one when there are sizes
+  sizes: Size[]
   active: boolean
   category: Category
 }

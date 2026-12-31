@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net"
@@ -116,12 +117,16 @@ func (h *authHandler) acquire(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func decodeAuth(w http.ResponseWriter, r *http.Request, value any) bool {
+	return decodeJSON(w, r, value, 8)
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, value any, maxKiB int64) bool {
 	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || contentType != "application/json" {
 		writeError(w, r, http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Type must be application/json")
 		return false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, maxKiB<<10)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	err = decoder.Decode(value)
@@ -137,7 +142,7 @@ func decodeAuth(w http.ResponseWriter, r *http.Request, value any) bool {
 	if err != nil {
 		var maxBody *http.MaxBytesError
 		if errors.As(err, &maxBody) {
-			writeError(w, r, http.StatusRequestEntityTooLarge, "payload_too_large", "Request body exceeds 8 KiB")
+			writeError(w, r, http.StatusRequestEntityTooLarge, "payload_too_large", fmt.Sprintf("Request body exceeds %d KiB", maxKiB))
 		} else {
 			writeError(w, r, http.StatusBadRequest, "bad_request", "Invalid JSON request")
 		}

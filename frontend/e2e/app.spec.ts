@@ -194,3 +194,66 @@ test('one evening: setup, order, split, lost response, cancel, close, refund, re
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   expect(problems).toEqual([])
 })
+
+test('menu: import JSON, order categories, choose a size', async ({ page }) => {
+  await login(page, owner.username, owner.password)
+  await nav(page, 'Menu')
+  await page.getByRole('button', { name: 'Import JSON' }).click()
+  const paste = page.getByLabel('Or paste the JSON here')
+  await paste.fill('{"categories":[{"name":"Vorspeisen","items":[{"number":"1","name":"Rolls"}]}]}')
+  await expect(page.getByRole('alert')).toContainText('Item 1: give either “price” or “sizes”.')
+  await expect(page.getByRole('button', { name: 'Import', exact: true })).toBeDisabled()
+  await page.getByLabel('JSON file').setInputFiles({ name: 'menu.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+    categories: [
+      { name: 'Nachtisch', items: [{ number: '90', name: 'Mochi', price: 4 }] },
+      { name: 'Vorspeisen', items: [{ number: '10', name: 'Sommerrollen', price: '6,50' }, { number: '2', name: 'Frühlingsrollen', price: 5.5 }] },
+      { name: 'Main courses', items: [
+        { number: '12', name: 'Phở bò', price: 12.99 },
+        { number: '15', name: 'Bún bò Huế', sizes: [{ name: 'Klein', price: 9.5 }, { name: 'Groß', price: 12.5 }] },
+      ] },
+    ],
+  })) })
+  await expect(page.getByText('4 new, 0 changed, 1 unchanged.')).toBeVisible()
+  await shot(page, '09-import')
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Move Vorspeisen up' }).click()
+  await expect(page.locator('h2')).toHaveText(['Main courses', 'Vorspeisen', 'Nachtisch'])
+  await page.getByRole('button', { name: 'Move Vorspeisen up' }).click()
+  await expect(page.locator('h2')).toHaveText(['Vorspeisen', 'Main courses', 'Nachtisch'])
+
+  // Sizes can also be typed in by hand
+  await page.getByRole('button', { name: 'Edit item Mochi' }).click()
+  await page.getByRole('button', { name: 'Different sizes and prices' }).click()
+  for (const [index, name, price] of [[1, '2 Stück', '4'], [2, '4 Stück', '7,50']] as const) {
+    await page.getByLabel(`Size ${index}`, { exact: true }).fill(name)
+    await page.getByLabel(`Price ${index} (€)`).fill(price)
+  }
+  await shot(page, '10-item-sizes')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('2 Stück €4.00 · 4 Stück €7.50')).toBeVisible()
+  await shot(page, '11-menu-admin')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await nav(page, 'Tables')
+  await page.getByRole('button', { name: 'Table 10 Free' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Open table' }).click()
+  await expect(page.locator('.order-entry h2')).toHaveText(['Vorspeisen', 'Main courses', 'Nachtisch'])
+  await expect(page.locator('.menu-grid .num')).toHaveText(['2', '10', '12', '15', '99', 'D1', '90'])
+  await noOverflow(page)
+  const search = page.getByRole('searchbox')
+  await search.fill('15')
+  await search.press('Enter')
+  await shot(page, '12-choose-size')
+  await page.getByRole('button', { name: 'Groß €12.50', exact: true }).click()
+  await search.fill('15')
+  await search.press('Enter')
+  await expect(page.getByRole('button', { name: 'Klein €9.50', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await shot(page, '13-phone-sizes')
+  await page.getByRole('button', { name: 'Send 2 items' }).click()
+  await expect(page.getByText('Not sent yet')).toHaveCount(0)
+  await page.getByRole('button', { name: /^Bill/ }).click()
+  await expect(page.locator('.lines strong')).toHaveText(['Bún bò Huế (Groß)', 'Bún bò Huế (Klein)'])
+  await expect(page.locator('.due')).toContainText('€22.00')
+})
