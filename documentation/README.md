@@ -20,6 +20,7 @@ tại, không phải danh sách tính năng dự kiến trong [`plan.md`](../pla
 | 13 — Frontend React | [13-frontend.md](13-frontend.md) | Đã triển khai |
 | 14 — Docker toàn bộ app | [14-docker.md](14-docker.md) | Đã triển khai |
 | 15 — Đưa lên server | [15-production.md](15-production.md) | Đã kiểm thử local/CI; chưa chạy trên server thật |
+| 16 — Tự động deploy | [16-deploy.md](16-deploy.md) | Đã diễn tập local/CI; chờ secrets và server |
 
 Mỗi chức năng mới dùng branch riêng từ `dev`, có test và tài liệu tương ứng.
 Chỉ cập nhật mục “đã triển khai” sau khi kiểm thử phần đó. `main` chỉ nhận

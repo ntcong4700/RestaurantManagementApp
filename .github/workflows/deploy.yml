@@ -1,0 +1,147 @@
+# Release: push a tag such as v1.0.0 that points to a commit on main.
+# Redeploy or roll back: run this workflow by hand and choose the tag.
+# Setup and secrets: documentation/16-deploy.md.
+name: Deploy
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+# Explicit bash enables pipefail; without it "ssh ... | tee" would hide a failed deployment.
+defaults:
+  run:
+    shell: bash
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      images: ${{ steps.images.outputs.images }}
+      built: ${{ steps.images.outputs.built }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Require a version tag on main
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          [[ "$REF_TYPE" == tag && "$TAG" =~ ^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]] ||
+            { echo "::error::Choose a tag like v1.0.0, not a branch"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main ||
+            { echo "::error::$TAG is not on main"; exit 1; }
+      - name: Reuse images that were already tested and published
+        id: images
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          images="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+          docker login ghcr.io -u github-actions --password-stdin <<< "$REGISTRY_TOKEN"
+          if docker buildx imagetools inspect "$images/app:$TAG" > /dev/null 2>&1 &&
+             docker buildx imagetools inspect "$images/web:$TAG" > /dev/null 2>&1; then
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "built=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  backend:
+    needs: check
+    if: needs.check.outputs.built == 'false'
+    uses: ./.github/workflows/backend.yml
+
+  frontend:
+    needs: check
+    if: needs.check.outputs.built == 'false'
+    uses: ./.github/workflows/frontend.yml
+
+  publish:
+    needs: [check, backend, frontend]
+    if: needs.check.outputs.built == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and push images
+        env:
+          IMAGES: ${{ needs.check.outputs.images }}
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io -u github-actions --password-stdin <<< "$REGISTRY_TOKEN"
+          source="org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          docker build --build-arg VCS_REF="$GITHUB_SHA" --label "$source" -f backend/Dockerfile -t "$IMAGES/app:$TAG" .
+          docker build --build-arg VCS_REF="$GITHUB_SHA" --label "$source" -t "$IMAGES/web:$TAG" frontend
+          docker push "$IMAGES/app:$TAG"
+          docker push "$IMAGES/web:$TAG"
+
+  deploy:
+    needs: [check, publish]
+    # Publish is skipped when the images already exist.
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.publish.result == 'success' || needs.check.outputs.built == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      packages: read
+    steps:
+      - name: Prepare SSH
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          for name in SSH_HOST SSH_USER SSH_PRIVATE_KEY SSH_KNOWN_HOSTS; do
+            [[ -n "${!name}" ]] || { echo "::error::Secret $name is missing in the production environment"; exit 1; }
+          done
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          ssh-keygen -y -P '' -f ~/.ssh/deploy_key > /dev/null ||
+            { echo "::error::SSH_PRIVATE_KEY is not a usable private key without passphrase"; exit 1; }
+      - name: Deploy on the server
+        env:
+          IMAGES: ${{ needs.check.outputs.images }}
+          REGISTRY_TOKEN: ${{ github.token }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+        run: |
+          docker login ghcr.io -u github-actions --password-stdin <<< "$REGISTRY_TOKEN"
+          digest() { docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$1"; }
+          app=$(digest "$IMAGES/app:$TAG")
+          web=$(digest "$IMAGES/web:$TAG")
+          # The token expires with this job; the server uses it only to download the images.
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" -l "$SSH_USER" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=8 \
+            "$SSH_HOST" "$TAG $GITHUB_SHA $app $web" <<< "$REGISTRY_TOKEN" | tee deploy.txt
+      - name: Check the public site
+        run: |
+          url=$(sed -n 's/^URL //p' deploy.txt | tail -n 1)
+          [[ "$url" == https://* ]] || { echo "::error::The server did not report its address"; exit 1; }
+          curl -fsS --retry 10 --retry-delay 3 --retry-all-errors --max-time 10 "$url/api/v1/health/ready"
+          curl -fsS --max-time 10 -o /dev/null "$url/"
+          echo "Deployed **$TAG** to $url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the SSH key
+        if: always()
+        run: rm -rf ~/.ssh/deploy_key
