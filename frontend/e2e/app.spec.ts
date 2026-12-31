@@ -78,13 +78,20 @@ test('one evening: setup, order, split, lost response, cancel, close, refund, re
   await shot(waiter, '03-phone-tables')
 
   // Order by number and by unaccented name; the draft survives a reload
+  // Slow menu: entries typed before it arrives must not be lost.
+  await waiter.route('**/api/v1/menu/items*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    await route.continue()
+  })
   await waiter.getByRole('button', { name: 'Table 2 Free' }).click()
   await waiter.getByRole('dialog').getByRole('button', { name: 'Open table' }).click()
   const search = waiter.getByRole('searchbox')
   await search.fill('12')
   await search.press('Enter')
+  await expect(search).toHaveValue('')
   await search.fill('tra da')
   await search.press('Enter')
+  await expect(waiter.getByText('Loading menu…')).toBeVisible()
   await waiter.getByRole('button', { name: 'Add one Phở bò' }).click()
   await waiter.reload()
   await shot(waiter, '04-phone-order')

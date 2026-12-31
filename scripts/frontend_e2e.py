@@ -185,6 +185,8 @@ def docker_stack(production=False):
         require(status == 401 and headers.get_all("Cache-Control") == ["no-store"], "API must pass through unchanged")
 
         code = playwright(base, username, password)
+        if code:
+            return code
         if production:
             with tempfile.TemporaryDirectory(prefix="rma-prod-", dir=os.environ.get("TMPDIR")) as directory:
                 check_production(compose, env, project, directory)

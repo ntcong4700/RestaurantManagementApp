@@ -7,6 +7,16 @@ import { count, fold, money } from '../format'
 import type { MenuItem } from '../types'
 import { Button, ErrorNote, LoadError, Loading, Stepper, useToast } from '../ui'
 
+const matches = (item: MenuItem, needle: string) => fold(`${item.menu_number} ${item.name}`).includes(needle)
+
+/** An exact item number wins; otherwise the text must match exactly one item. */
+function findItem(items: MenuItem[], needle: string) {
+  const exact = items.find((item) => fold(item.menu_number) === needle)
+  if (exact) return exact
+  const found = items.filter((item) => matches(item, needle))
+  return found.length === 1 ? found[0] : undefined
+}
+
 export function OrderEntry({ sessionId, onChanged }: { sessionId: string; onChanged: () => Promise<unknown> }) {
   const { lines: draft, sending: busy } = useDraft(sessionId)
   const [search, setSearch] = useState('')
@@ -21,7 +31,7 @@ export function OrderEntry({ sessionId, onChanged }: { sessionId: string; onChan
   const needle = fold(search.trim())
   const exact = items.find((item) => fold(item.menu_number) === needle)
   const shown = items
-    .filter((item) => (needle ? fold(`${item.menu_number} ${item.name}`).includes(needle) : !category || item.category.id === category))
+    .filter((item) => (needle ? matches(item, needle) : !category || item.category.id === category))
     .toSorted((a, b) => Number(b === exact) - Number(a === exact))
 
   function add(item: MenuItem) {
@@ -30,13 +40,20 @@ export function OrderEntry({ sessionId, onChanged }: { sessionId: string; onChan
   }
   const replace = (line: DraftLine, next: DraftLine | null) =>
     editDraft(sessionId, (lines) => lines.flatMap((other) => (other !== line ? [other] : next ? [next] : [])))
-  function submitSearch(event: FormEvent) {
+  async function submitSearch(event: FormEvent) {
     event.preventDefault()
-    if (busy) return
-    const match = exact ?? (needle && shown.length === 1 ? shown[0] : undefined)
-    if (!match) return setError(needle ? 'No single match. Enter the exact item number or choose from the list.' : '')
+    if (busy || !needle) return
+    let loaded = menu.data
+    if (!loaded) {
+      // Enter pressed before the menu arrived: free the field for the next entry and add this one once loaded.
+      setSearch('')
+      loaded = (await menu.refetch({ cancelRefetch: false })).data
+      if (!loaded) return setError(`“${search.trim()}” was not added because the menu could not be loaded.`)
+    }
+    const match = findItem(loaded, needle)
+    if (!match) return setError(`No single match for “${search.trim()}”. Enter the exact item number or choose from the list.`)
     add(match)
-    setSearch('')
+    if (menu.data) setSearch('')
   }
 
   async function send() {
