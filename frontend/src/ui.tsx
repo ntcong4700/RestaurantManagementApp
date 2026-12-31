@@ -2,6 +2,7 @@ import {
   createContext, useCallback, useContext, useEffect, useId, useRef, useState,
   type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode,
 } from 'react'
+import { Icon } from './Icon'
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   tone?: 'primary' | 'plain' | 'danger' | 'quiet'
@@ -64,7 +65,7 @@ export function Modal({ title, children, onClose, locked }: {
     >
       <header className="modal-head">
         <h2 id={id}>{title}</h2>
-        <Button tone="quiet" onClick={onClose} disabled={locked} aria-label="Close dialog">✕</Button>
+        <Button className="round" onClick={onClose} disabled={locked} aria-label="Close dialog"><Icon name="close" /></Button>
       </header>
       {children}
     </dialog>

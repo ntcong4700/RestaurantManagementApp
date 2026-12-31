@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { logout } from './api'
 import { Bowl } from './Bowl'
+import { Icon, type IconName } from './Icon'
 import { ChangePassword, Login } from './pages/Account'
 import { History } from './pages/History'
 import { MenuAdmin } from './pages/MenuAdmin'
@@ -18,7 +19,7 @@ function Layout() {
   const [leaving, setLeaving] = useState(false)
   const { pathname } = useLocation()
   const menu = useRef<HTMLElement>(null)
-  // On a phone the links scroll sideways: keep the current one in sight.
+  // On a narrow desktop window the links scroll sideways: keep the current one in sight.
   useEffect(() => {
     const show = () => {
       const active = menu.current?.querySelector<HTMLElement>('.active')
@@ -28,16 +29,24 @@ function Layout() {
     window.addEventListener('resize', show)
     return () => window.removeEventListener('resize', show)
   }, [pathname])
-  const links: [string, string][] = [['/', 'Tables'], ['/history', 'Closed bills']]
+  // Path, name, and the one word that fits under an icon in the phone's tab bar.
+  const links: [string, string, string, IconName][] = [['/', 'Tables', 'Tables', 'tables'], ['/history', 'Closed bills', 'Bills', 'bills']]
   if (user.role === 'root') {
-    links.push(['/admin/menu', 'Menu'], ['/admin/tables', 'Manage tables'], ['/admin/staff', 'Staff'], ['/admin/reports', 'Revenue'])
+    links.push(
+      ['/admin/menu', 'Menu', 'Menu', 'menu'], ['/admin/tables', 'Manage tables', 'Manage', 'manage'],
+      ['/admin/staff', 'Staff', 'Staff', 'staff'], ['/admin/reports', 'Revenue', 'Revenue', 'revenue'],
+    )
   }
   return (
     <>
       <header className="topbar">
         <Link to="/" className="brand"><Bowl />Restaurant</Link>
         <nav aria-label="Main" ref={menu}>
-          {links.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'}>{label}</NavLink>)}
+          {links.map(([to, label, short, icon]) => (
+            <NavLink key={to} to={to} end={to === '/'} aria-label={label}>
+              <Icon name={icon} /><span className="full">{label}</span><span className="short">{short}</span>
+            </NavLink>
+          ))}
         </nav>
         <div className="account">
           <Link to="/password" title="Change password">{user.username}</Link>
