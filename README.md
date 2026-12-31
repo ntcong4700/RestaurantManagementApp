@@ -15,12 +15,12 @@ quy định POS/thuế tại Đức.
 - [x] Menu/danh mục, số món cố định, giá integer cents, search theo số/tên và phân quyền.
 - [x] Bàn + mở phiên, availability suy ra, một phiên mở/bàn và metadata phiên.
 - [x] Order, snapshot giá, hủy phần chưa trả và đóng phiên có điều kiện.
-- [ ] Payment/split, idempotency và locking.
+- [x] Payment/split thủ công, idempotency và locking.
 - [ ] Refund và báo cáo theo Europe/Berlin.
 - [ ] E2E, image, backup/restore và chuẩn bị release.
 
-**Hiện mở health, auth, staff, menu, bàn/phiên và order/close API**; chưa có API
-payment/refund/report. Code Gin/GORM cũ trong `cmd/config`,
+**Hiện mở health, auth, staff, menu, bàn/phiên, order/close và payment/split API**;
+chưa có API refund/report. Code Gin/GORM cũ trong `cmd/config`,
 `internal/{controller,models,router,service}` được giữ để đối chiếu, nhưng
 không được nối vào entrypoint mới vì chưa có phân quyền và chưa đáp ứng plan.
 Không dùng `backend/docker-compose.yml` cũ cho runtime mới.
@@ -38,6 +38,7 @@ Xem [documentation/README.md](documentation/README.md):
 6. [Menu management](documentation/06-menu-management.md).
 7. [Dining tables/sessions](documentation/07-dining-tables-sessions.md).
 8. [Order lifecycle](documentation/08-order-lifecycle.md).
+9. [Payment/split](documentation/09-payment-split.md).
 
 Tài liệu mô tả phần đã chạy/test được và giới hạn hiện tại, không đánh dấu schema
 là API đã hoàn thành.
@@ -86,6 +87,7 @@ server tạo. `SIGINT`/`SIGTERM` chờ request đang chạy tối đa 10 giây r
 | `HTTP_ADDR` | `:8080` | Địa chỉ HTTP; local nên đặt `127.0.0.1:8080` |
 | `LOG_LEVEL` | `INFO` | Mức slog, ví dụ DEBUG/INFO/WARN/ERROR |
 | `TEST_DATABASE_URL` | Không có | Database test riêng để bật integration test |
+| `IDEMPOTENCY_RETENTION_HOURS` | `168` | Cửa sổ retry payment, 24–8760 giờ; expiry có thể cho phép thao tác mới |
 | `ARGON2_MEMORY_KIB`, `ARGON2_ITERATIONS`, `ARGON2_PARALLELISM` | `65536`, `3`, `2` | Password adapter của admin CLI và server; xem phần 03/04 |
 
 Pool tối đa 10 kết nối; connect timeout 2 giây. HTTP giới hạn body 1 MiB,
@@ -105,7 +107,8 @@ make build
 
 Integration test chạy với PostgreSQL thật: migrations từ trống/nâng cấp/rollback,
 concurrent migrators, schema constraints, CLI, readiness, auth/session lifecycle,
-staff/RBAC, menu/search, bàn/mở phiên đồng thời, order snapshot, hủy/đóng và ledger constraints. Local không có
+staff/RBAC, menu/search, bàn/mở phiên đồng thời, order snapshot, hủy/đóng, payment/split,
+idempotency, rollback và races thanh toán. Local không có
 `TEST_DATABASE_URL` sẽ skip DB tests; CI
 luôn cấp PostgreSQL service riêng và chạy test với race detector:
 
@@ -192,7 +195,7 @@ Root/staff đã đổi password tạm dùng `GET /api/v1/tables`,
 `POST /api/v1/tables/{id}/sessions` với body `{}`, và `GET /api/v1/sessions/{id}`.
 Availability không nhập trực tiếp; DB bảo vệ tối đa một phiên mở/bàn.
 
-Migration 5 thêm bàn/phiên; binary hiện tại yêu cầu migrations 1–6, không reset auth/menu.
+Migration 5 thêm bàn/phiên; binary hiện tại yêu cầu migrations 1–7, không reset auth/menu.
 Xem [documentation/07-dining-tables-sessions.md](documentation/07-dining-tables-sessions.md).
 
 ## Order và đóng phiên
@@ -206,10 +209,22 @@ với `{"quantity":1,"reason":"Khách đổi món"}`.
 
 Root/staff gửi `{}` tới `POST /api/v1/sessions/{id}/close` khi không còn đơn vị
 chưa thanh toán/hủy, kể cả món giá 0. Không tự đóng; bàn được giải phóng sau commit.
-Migration 6 thêm order/cancellation và ledger nền để đọc paid quantities; **chưa có
-API thanh toán**. Hiện phiên có món chỉ đóng được sau khi hủy toàn bộ phần chưa trả;
-không chèn payment bằng SQL trên DB vận hành. Down 6 xóa order/ledger, cần backup/review.
+Migration 6 thêm order/cancellation và ledger nền; payment API ở phần 09.
+Không chèn payment bằng SQL trên DB vận hành. Down 6 xóa order/ledger, cần backup/review.
 Chi tiết và giới hạn: [documentation/08-order-lifecycle.md](documentation/08-order-lifecycle.md).
+
+## Payment/split thủ công
+
+Root/staff ghi `POST /api/v1/sessions/{id}/payments`, bắt buộc `Idempotency-Key`.
+Body `{"method":"cash","items":[{"order_item_id":"<uuid>","quantity":1}]}` hoặc
+`{"method":"card","pay_all":true}`. Server tính cents từ snapshot; card không phải
+charge terminal. GET cùng endpoint trả lịch sử phân trang. Không tự đóng phiên.
+
+Retry dùng đúng user/session/key/body; cùng payload trả receipt `201` gốc, payload
+khác trả `409`. Cửa sổ mặc định 7 ngày; sau expiry key có thể là thao tác mới.
+Không đổi key/user khi chưa biết kết quả. Migration 7 thêm cache DB, không đổi ledger;
+down 7 mất khả năng deduplication cũ. Hướng dẫn/curl và giới hạn:
+[documentation/09-payment-split.md](documentation/09-payment-split.md).
 
 ## Quy trình Git
 

@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLoad(t *testing.T) {
@@ -18,6 +19,10 @@ func TestLoad(t *testing.T) {
 		{"invalid log level", map[string]string{"DATABASE_URL": "postgres://user:secret@localhost/db", "LOG_LEVEL": "secret"}, true},
 		{"invalid address", map[string]string{"DATABASE_URL": "postgres://localhost/db", "HTTP_ADDR": "localhost"}, true},
 		{"invalid port", map[string]string{"DATABASE_URL": "postgres://localhost/db", "HTTP_ADDR": ":99999"}, true},
+		{"short retention", map[string]string{"DATABASE_URL": "postgres://localhost/db", "IDEMPOTENCY_RETENTION_HOURS": "23"}, true},
+		{"large retention", map[string]string{"DATABASE_URL": "postgres://localhost/db", "IDEMPOTENCY_RETENTION_HOURS": "8761"}, true},
+		{"invalid retention", map[string]string{"DATABASE_URL": "postgres://localhost/db", "IDEMPOTENCY_RETENTION_HOURS": "secret"}, true},
+		{"retention minimum", map[string]string{"DATABASE_URL": "postgres://localhost/db", "IDEMPOTENCY_RETENTION_HOURS": "24"}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -33,6 +38,13 @@ func TestLoad(t *testing.T) {
 			}
 			if got.DatabaseURL != tt.env["DATABASE_URL"] {
 				t.Fatal("database URL changed")
+			}
+			wantRetention := 168 * time.Hour
+			if tt.env["IDEMPOTENCY_RETENTION_HOURS"] == "24" {
+				wantRetention = 24 * time.Hour
+			}
+			if got.IdempotencyRetention != wantRetention {
+				t.Fatal("unexpected idempotency retention")
 			}
 			want := tt.env["HTTP_ADDR"]
 			if want == "" {

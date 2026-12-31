@@ -18,6 +18,8 @@ import (
 	diningapp "restaurant-management-app/internal/dining/application"
 	menupostgres "restaurant-management-app/internal/menu/adapters/postgres"
 	menuapp "restaurant-management-app/internal/menu/application"
+	paymentpostgres "restaurant-management-app/internal/payments/adapters/postgres"
+	paymentapp "restaurant-management-app/internal/payments/application"
 	"restaurant-management-app/internal/platform/config"
 	"restaurant-management-app/internal/platform/httpserver"
 	"restaurant-management-app/internal/platform/postgres"
@@ -62,6 +64,10 @@ func run(ctx context.Context) error {
 	staff := users.NewStaffService(auth, token.Opaque{}, hasher, userpostgres.NewStaffStore(pool), time.Now)
 	menu := menuapp.NewService(auth, token.Opaque{}, menupostgres.NewStore(pool), time.Now)
 	dining := diningapp.NewService(auth, token.Opaque{}, diningpostgres.NewStore(pool), time.Now)
+	payments, err := paymentapp.NewService(auth, token.Opaque{}, paymentpostgres.NewStore(pool), time.Now, cfg.IdempotencyRetention)
+	if err != nil {
+		return errors.New("invalid payment configuration")
+	}
 	security := transport.NewSecurityLimits()
 	listener, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
@@ -69,7 +75,7 @@ func run(ctx context.Context) error {
 	}
 	server := httpserver.New(cfg.HTTPAddr, transport.NewRouter(func(ctx context.Context) error {
 		return postgres.CheckReady(ctx, pool)
-	}, logger, transport.WithAuth(auth, security), transport.WithStaff(staff, security), transport.WithMenu(menu), transport.WithDining(dining)))
+	}, logger, transport.WithAuth(auth, security), transport.WithStaff(staff, security), transport.WithMenu(menu), transport.WithDining(dining), transport.WithPayments(payments)))
 	server.ErrorLog = slog.NewLogLogger(logger.Handler(), slog.LevelError)
 	logger.Info("server starting", "address", listener.Addr().String())
 	if err := httpserver.Serve(ctx, server, listener); err != nil {

@@ -204,7 +204,7 @@ password/token test. CI chạy Go tests; binary/PTY smoke là kiểm tra local b
 ## Giới hạn và phần tiếp theo
 
 Chưa có UI onboarding/secure password delivery, MFA, reset root khi quên password,
-audit viewer/retention, API payment/refund/report hoặc deploy POS.
+audit viewer/retention, API refund/report hoặc deploy POS.
 Không tự tạo staff thật trong database của người dùng; test chỉ dùng DB/schema
 test riêng. Menu/danh mục có ở phần 06, bàn/mở phiên ở phần 07, order/close ở phần 08;
-tiếp theo là payment/split theo plan, mỗi phần branch riêng.
+payment/split ở phần 09; tiếp theo là refund/report theo plan, mỗi phần branch riêng.

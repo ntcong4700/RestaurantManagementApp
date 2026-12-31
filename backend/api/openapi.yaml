@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Restaurant Management API
-  version: 0.7.0
+  version: 0.8.0
   description: |
-    Foundation, authentication, staff, menu, dining and order lifecycle API. Payment/refund/report endpoints in plan.md are
+    Foundation, authentication, staff, menu, dining, order and manual payment API. Refund/report endpoints in plan.md are
     not exposed yet. Tokens are opaque bearer secrets returned in JSON, never
     cookies. Refresh rotates both tokens and invalidates the previous pair;
     refresh expiry is absolute, not extended by rotation. Readiness checks
@@ -12,6 +12,121 @@ info:
 servers:
   - url: /api/v1
 paths:
+  /sessions/{id}/payments:
+    post:
+      operationId: createSplitPayment
+      summary: Root/staff record a manual cash/card payment for selected units or all remaining units
+      description: |
+        Server calculates EUR cents from order snapshots. This does not charge a card terminal.
+        No automatic session closing. Zero-price units can be allocated with a zero total.
+        Idempotency scope is actor ID + concrete session payment endpoint + case-sensitive key.
+        Normalized item IDs and sorted selections define payload equality; item order is irrelevant.
+        Same key/payload returns the original 201 receipt (including its original remaining snapshot),
+        even after session close, with fresh request ID. Different payload returns 409.
+        Successful responses only are cached atomically with payment, allocations and audit.
+        Validation/conflict/internal failures roll back the key and may be retried.
+        Keys are retained at least 24 hours after successful recording (configurable; default 168 hours).
+        After expiry the key may represent a new operation: do not reuse old keys.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9._:-]{1,128}$"
+          description: Exactly one header; a fresh key for each intended payment, preserved across retries
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [method]
+              oneOf:
+                - required: [pay_all]
+                  not: {required: [items]}
+                - required: [items]
+                  not: {required: [pay_all]}
+              properties:
+                method: {type: string, enum: [cash, card]}
+                pay_all: {type: boolean, enum: [true]}
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  description: Distinct order item IDs; quantities cannot exceed remaining units
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [order_item_id, quantity]
+                    properties:
+                      order_item_id: {type: string, format: uuid}
+                      quantity: {type: integer, format: int64, minimum: 1, maximum: 1000000}
+      responses:
+        "201":
+          description: Payment and allocations, with remaining state at the original commit; identical receipt on replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentReceipt"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DiningForbidden"
+        "404":
+          $ref: "#/components/responses/DiningNotFound"
+        "409":
+          $ref: "#/components/responses/PaymentConflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    get:
+      operationId: listSessionPayments
+      summary: Root/staff read immutable payments and allocations for an open or closed session
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+        - in: query
+          name: limit
+          schema: {type: integer, default: 20, minimum: 1, maximum: 100}
+        - in: query
+          name: offset
+          schema: {type: integer, default: 0, minimum: 0, maximum: 10000}
+      responses:
+        "200":
+          description: Count and page from a consistent snapshot; ordered by created_at then ID; unknown/repeated/empty query parameters rejected
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, limit, offset]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/Payment"}
+                  total: {type: integer, format: int64}
+                  limit: {type: integer}
+                  offset: {type: integer}
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DiningForbidden"
+        "404":
+          $ref: "#/components/responses/DiningNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /sessions/{id}/items:
     post:
       operationId: addOrderItem
@@ -313,7 +428,8 @@ paths:
       description: |
         The table object reflects its current label/state, not a historical snapshot.
         At most 1000 lines/session, ordered by created_at/id. Payments are reflected
-        through allocation totals, but payment/refund APIs are not implemented yet.
+        through allocation totals; use GET /sessions/{id}/payments for paginated payment
+        history. Refund APIs are not implemented yet.
       security:
         - bearerAuth: []
       parameters:
@@ -990,6 +1106,12 @@ components:
         type: string
         format: uuid
   responses:
+    PaymentConflict:
+      description: Closed/settled session, excessive units, or same active idempotency key with a different normalized payload
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     OrderItemResult:
       description: Server snapshot line with current cancelled/paid/remaining quantities
       content:
@@ -1222,6 +1344,47 @@ components:
                 type: string
                 enum: [ok]
   schemas:
+    PaymentAllocation:
+      type: object
+      required: [id, order_item_id, quantity, unit_price_cents, amount_cents]
+      properties:
+        id: {type: string, format: uuid}
+        order_item_id: {type: string, format: uuid}
+        quantity: {type: integer, format: int64}
+        unit_price_cents: {type: integer, format: int64}
+        amount_cents: {type: integer, format: int64}
+    Payment:
+      type: object
+      required: [id, session_id, collected_by, method, amount_cents, currency, created_at, allocations]
+      properties:
+        id: {type: string, format: uuid}
+        session_id: {type: string, format: uuid}
+        collected_by: {type: string, format: uuid}
+        method: {type: string, enum: [cash, card]}
+        amount_cents: {type: integer, format: int64}
+        currency: {type: string, enum: [EUR]}
+        created_at: {type: string, format: date-time}
+        allocations:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          description: Sorted by order_item_id
+          items: {$ref: "#/components/schemas/PaymentAllocation"}
+    PaymentReceipt:
+      type: object
+      required: [payment, remaining]
+      properties:
+        payment: {$ref: "#/components/schemas/Payment"}
+        remaining:
+          type: object
+          description: Historical snapshot; GET session for live totals
+          required: [quantity, amount_cents, currency, payment_status, can_close]
+          properties:
+            quantity: {type: integer, format: int64}
+            amount_cents: {type: integer, format: int64}
+            currency: {type: string, enum: [EUR]}
+            payment_status: {type: string, enum: [partially_paid, paid]}
+            can_close: {type: boolean}
     OrderItem:
       type: object
       required: [id, session_id, menu_item_id, menu_number_snapshot, name_snapshot, unit_price_cents, currency, ordered_qty, cancelled_qty, paid_qty, remaining_qty, ordered_cents, remaining_cents, created_by, created_at]
@@ -1489,7 +1652,7 @@ components:
           properties:
             code:
               type: string
-              enum: [not_ready, internal_error, not_found, method_not_allowed, unauthorized, bad_request, payload_too_large, unsupported_media_type, rate_limited, forbidden, password_change_required, conflict]
+              enum: [not_ready, internal_error, not_found, method_not_allowed, unauthorized, bad_request, payload_too_large, unsupported_media_type, rate_limited, forbidden, password_change_required, conflict, idempotency_conflict]
             message:
               type: string
         request_id:
