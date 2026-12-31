@@ -33,10 +33,10 @@ export function Tables() {
       </section>
       <div className="page-head">
         <h1>Tables</h1>
-        <div className="chips" role="group" aria-label="Filter tables">
+        <div className="switch" role="group" aria-label="Filter tables">
           {([['all', `All ${tables.length}`], ['available', `Free ${count('available')}`], ['occupied', `Occupied ${count('occupied')}`]] as const)
             .map(([value, label]) => (
-              <button key={value} type="button" className="chip" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
+              <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
             ))}
         </div>
       </div>

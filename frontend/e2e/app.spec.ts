@@ -43,6 +43,15 @@ async function layoutHolds(page: Page, name: string) {
     await page.setViewportSize({ width, height })
     await noOverflow(page)
     expect.soft(await collisions(page), `${name} at ${width}×${height}`).toEqual([])
+    // Scrolled to the end, nothing stays hidden behind the tab bar.
+    expect.soft(await page.evaluate(() => {
+      scrollTo(0, document.documentElement.scrollHeight)
+      const bar = document.querySelector('.topbar nav')!
+      const last = document.querySelector('.page')!.lastElementChild!.getBoundingClientRect().bottom
+      const hidden = getComputedStyle(bar).position === 'fixed' && last > bar.getBoundingClientRect().top
+      scrollTo(0, 0)
+      return hidden
+    }), `${name} ends behind the tab bar at ${width}×${height}`).toBe(false)
     if (width === 430 || width === 932) await shot(page, `${name}-${width}`)
   }
 }
@@ -127,7 +136,7 @@ test('one evening: setup, order, split, lost response, cancel, close, refund, re
   await waiter.getByRole('button', { name: 'Add one Phở bò' }).click()
   await waiter.reload()
   await shot(waiter, '04-phone-order')
-  await expect(waiter.getByRole('heading', { name: 'Table 2', exact: false, level: 1 })).toHaveText('← Table 2')
+  await expect(waiter.getByRole('heading', { name: 'Table 2', exact: false, level: 1 })).toHaveText('Table 2')
   await waiter.getByRole('button', { name: 'Send 3 items' }).click()
   await expect(waiter.getByText('Not sent yet')).toHaveCount(0)
   await waiter.getByRole('button', { name: /^Bill/ }).click()
@@ -292,6 +301,9 @@ test('menu: import JSON, order categories, choose a size', async ({ page }) => {
   await page.getByLabel('Note for Bún bò Huế (Groß)').press('Enter')
   await expect(page.getByLabel('Note for Bún bò Huế (Groß)')).toHaveCount(0)
   await noOverflow(page)
+  const send = await page.getByRole('button', { name: 'Send 2 items' }).boundingBox()
+  const tabs = await page.getByRole('navigation').boundingBox()
+  expect(send!.y + send!.height).toBeLessThanOrEqual(tabs!.y)
   await shot(page, '13-phone-sizes')
   await page.getByRole('button', { name: 'Send 2 items' }).click()
   await expect(page.getByText('Not sent yet')).toHaveCount(0)

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError, fetchAll, post } from '../api'
 import { describe } from '../errors'
+import { Icon } from '../Icon'
 import { useDraft } from '../draft'
 import { count, dateTime, money, tableName, time } from '../format'
 import { rememberSession } from '../recent'
@@ -52,7 +53,7 @@ function SessionView({ id }: { id: string }) {
   return (
     <>
       <div className="page-head">
-        <h1><Link to="/" className="back" aria-label="Back to tables">←</Link> {tableName(session.table.number)}</h1>
+        <h1><Link to="/" className="back" aria-label="Back to tables"><Icon name="back" /></Link>{tableName(session.table.number)}</h1>
         <p className="muted">
           {open ? `Opened at ${time(session.opened_at)}` : `Closed ${session.closed_at ? dateTime(session.closed_at) : ''}`}
         </p>
