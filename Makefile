@@ -1,4 +1,4 @@
-.PHONY: run build test test-race vet fmt-check db-up db-down test-integration migrate-up migrate-status migrate-down image test-e2e test-release test-scripts container-up container-migrate container-down seed-dev frontend-install frontend-dev frontend-check test-frontend-e2e docker-build docker-up docker-root docker-down docker-logs test-docker
+.PHONY: run build test test-race vet fmt-check db-up db-down test-integration migrate-up migrate-status migrate-down image test-e2e test-release test-scripts container-up container-migrate container-down seed-dev frontend-install frontend-dev frontend-check test-frontend-e2e docker-build docker-up docker-root docker-down docker-logs test-docker prod-init prod-up prod-root prod-update prod-backup prod-backup-install prod-restore prod-status prod-logs prod-down test-prod
 
 APP_IMAGE ?= restaurant-management:dev
 VCS_REF ?= working-tree
@@ -54,7 +54,7 @@ test-e2e:
 
 test-scripts:
 	python3 -m unittest discover -s scripts/tests -v
-	bash -n scripts/backup.sh scripts/restore.sh scripts/lib/pg_client.sh
+	for file in scripts/*.sh scripts/lib/*.sh; do bash -n "$$file" || exit 1; done
 
 test-release:
 	python3 scripts/release_smoke.py --image "$(APP_IMAGE)"
@@ -110,3 +110,48 @@ docker-logs:
 
 test-docker:
 	python3 scripts/frontend_e2e.py --docker
+
+# Server deployment with HTTPS. Needs .env.production; see documentation/15-production.md.
+COMPOSE_PROD = VCS_REF="$$(git rev-parse HEAD)" docker compose --env-file .env.production -f compose.yaml -f compose.app.yaml -f compose.prod.yaml
+
+prod-init:
+	bash scripts/prod_init.sh "$(DOMAIN)"
+
+prod-up:
+	$(COMPOSE_PROD) build app web
+	$(COMPOSE_PROD) up -d --wait postgres
+	$(COMPOSE_PROD) run --rm migrate up
+	$(COMPOSE_PROD) up -d --wait app web caddy
+
+prod-root:
+	$(COMPOSE_PROD) run --rm admin bootstrap-root --username "$(ROOT_USERNAME)"
+
+# Never migrate a live database without a fresh backup.
+prod-update: prod-backup
+	$(MAKE) prod-up
+
+prod-backup:
+	bash scripts/backup_daily.sh
+
+prod-backup-install:
+	bash scripts/install_backup_timer.sh
+
+# New server only: restores into an empty database, then starts the app.
+prod-restore:
+	@test -n "$(FILE)" || (echo "Usage: make prod-restore FILE=backup.dump.gpg"; exit 1)
+	$(COMPOSE_PROD) up -d --wait postgres
+	bash scripts/prod_restore.sh "$(FILE)"
+	$(MAKE) prod-up
+
+prod-status:
+	$(COMPOSE_PROD) ps
+
+prod-logs:
+	$(COMPOSE_PROD) logs -f --tail 100 caddy app
+
+# Keeps the database and certificates.
+prod-down:
+	$(COMPOSE_PROD) down
+
+test-prod:
+	python3 scripts/frontend_e2e.py --prod

@@ -76,6 +76,6 @@ CI chạy các bước này trong `.github/workflows/frontend.yml`.
 
 - API **chưa có danh sách phiên đã đóng**. Trang “Closed bills” chỉ nhớ 50 phiên gần
   nhất được đóng trên trình duyệt đó. Muốn tìm bill cũ từ máy khác cần thêm endpoint.
-- Image nginx và Compose có ở [phần 14](14-docker.md); chưa có HTTPS.
-- Backend giới hạn đăng nhập theo IP kết nối; qua proxy, mọi thiết bị bị tính chung.
+- Image nginx và Compose có ở [phần 14](14-docker.md), HTTPS ở [phần 15](15-production.md).
+- Chạy local/dev, mọi thiết bị chung một IP nên chung giới hạn đăng nhập; phần 15 đã tách.
 - Chưa in hóa đơn, chưa dùng offline, chưa có chức năng đổi ngôn ngữ.

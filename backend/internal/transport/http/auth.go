@@ -196,7 +196,11 @@ func (h *authHandler) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, "bad_request", "Username and password are required")
 		return
 	}
-	if h.limited(w, r, "login-user:"+digestKey(strings.ToLower(body.Username)), 5, 15*time.Minute) || !h.acquire(w, r) {
+	// The tight limit is per account and address, so a stranger cannot lock out
+	// the real user. The account-wide cap still stops distributed guessing.
+	account := digestKey(strings.ToLower(body.Username))
+	if h.limited(w, r, "login-user-ip:"+account+":"+peerIP(r), 5, 15*time.Minute) ||
+		h.limited(w, r, "login-user:"+account, 50, 15*time.Minute) || !h.acquire(w, r) {
 		return
 	}
 	defer func() { <-h.work }()

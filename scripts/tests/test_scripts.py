@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -56,6 +57,22 @@ class ScriptTests(unittest.TestCase):
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5,
                                     env={"PATH": "/usr/bin:/bin"})
             self.assertNotEqual(result.returncode, 0)
+
+    def test_production_init_is_private_and_never_overwrites(self):
+        script = str(ROOT / "scripts/prod_init.sh")
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "env"
+            for domain in ["", "localhost", "https://app.example.com", "app.example.com/x", "a b.example.com"]:
+                self.assertNotEqual(subprocess.run(["bash", script, domain, str(output)], capture_output=True).returncode, 0)
+            self.assertFalse(output.exists())
+            subprocess.run(["bash", script, "app.example.com", str(output)], check=True, capture_output=True)
+            first = output.read_text()
+            values = dict(line.split("=", 1) for line in first.splitlines() if line and line[0] != "#")
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(len(values["POSTGRES_PASSWORD"]), 48)
+            self.assertIn(":" + values["POSTGRES_PASSWORD"] + "@postgres:", values["APP_DATABASE_URL"])
+            self.assertNotEqual(subprocess.run(["bash", script, "app.example.com", str(output)], capture_output=True).returncode, 0)
+            self.assertEqual(output.read_text(), first)
 
 
 if __name__ == "__main__":

@@ -8,5 +8,5 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 10_000 },
   reporter: 'list',
-  use: { ...devices['Desktop Chrome'], baseURL: process.env.E2E_BASE_URL, trace: 'off', screenshot: 'off' },
+  use: { ...devices['Desktop Chrome'], baseURL: process.env.E2E_BASE_URL, ignoreHTTPSErrors: process.env.E2E_SELF_SIGNED === '1', trace: 'off', screenshot: 'off' },
 })
