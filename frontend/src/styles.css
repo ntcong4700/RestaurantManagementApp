@@ -73,6 +73,9 @@ h3 { font-size: 1rem; }
 .field { display: flex; flex-direction: column; gap: .25rem; }
 .field label { font-weight: 600; font-size: .9375rem; }
 .field input, .field select, .search { width: 100%; min-height: 46px; padding: .5rem .75rem; border: 1px solid #93a39d; border-radius: 10px; background: var(--surface); }
+.field textarea { width: 100%; min-height: 9rem; padding: .5rem .75rem; border: 1px solid #93a39d; border-radius: 10px; font: .875rem/1.4 ui-monospace, monospace; resize: vertical; }
+.size-row { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: .5rem; }
+.example { overflow-x: auto; padding: .75rem; margin: .5rem 0 0; border-radius: 10px; background: var(--ground); font-size: .8125rem; }
 .check { display: flex; align-items: center; gap: .625rem; min-height: 44px; }
 .check input { width: 1.25rem; height: 1.25rem; accent-color: var(--green); }
 .chips { display: flex; gap: .5rem; overflow-x: auto; padding: 3px; margin: -3px; }
@@ -117,6 +120,7 @@ h3 { font-size: 1rem; }
 .session-grid.single { grid-template-columns: minmax(0, 560px); }
 .page > .switch { display: none; }
 .order-entry { display: grid; gap: .875rem; min-width: 0; }
+.btn.size { justify-content: space-between; }
 .menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: .625rem; }
 .menu-grid button { width: 100%; height: 100%; min-height: 104px; padding: .75rem; border: 2px solid transparent; border-radius: var(--radius); background: var(--surface); text-align: left; display: grid; align-content: space-between; gap: .25rem; }
 .menu-grid button:hover:not(:disabled) { border-color: var(--green); }
@@ -176,4 +180,25 @@ tbody th { font-weight: 600; min-width: 8rem; }
   .bill { position: static; }
   .menu-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   .table-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+}
+
+/* Phones, also held sideways: everything sized in rem shrinks together, touch targets stay 44px. */
+@media (max-width: 600px), (max-height: 500px) {
+  :root { font-size: 14px; line-height: 1.4; }
+  h1 { font-size: 1.375rem; }
+  h2 { font-size: 1.125rem; }
+  /* Below 16px, iPhones zoom into the page when a field gets focus. */
+  .field input, .field select, .field textarea, .search { font-size: 16px; min-height: 44px; }
+  .page { padding: .75rem .75rem 2rem; gap: .75rem; }
+  .card { padding: 1.25rem; }
+  .wide { min-height: 48px; }
+  .menu-grid { gap: .5rem; } /* two columns: long German names must not break mid-word */
+  small, .tag { font-size: 12px; }
+  .menu-grid button { min-height: 76px; padding: .5rem .625rem; gap: .125rem; }
+  .table-grid { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: .5rem; }
+  .table-tile { height: 84px; padding: .625rem .75rem; border-radius: 12px; }
+  .table-tile strong { font-size: 1.1875rem; }
+  .rows > li { min-height: 52px; padding: .25rem .75rem; }
+  .draft { padding: .75rem; gap: .5rem; }
+  .summary { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .5rem; }
 }
