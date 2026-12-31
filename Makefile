@@ -1,4 +1,4 @@
-.PHONY: run build test test-race vet fmt-check db-up db-down test-integration migrate-up migrate-status migrate-down image test-e2e test-release test-scripts container-up container-migrate container-down seed-dev
+.PHONY: run build test test-race vet fmt-check db-up db-down test-integration migrate-up migrate-status migrate-down image test-e2e test-release test-scripts container-up container-migrate container-down seed-dev frontend-install frontend-dev frontend-check test-frontend-e2e
 
 APP_IMAGE ?= restaurant-management:dev
 VCS_REF ?= working-tree
@@ -70,3 +70,16 @@ container-down:
 
 seed-dev:
 	python3 scripts/dev_seed.py --allow-dev-seed
+
+frontend-install:
+	cd frontend && npm ci
+
+frontend-dev:
+	cd frontend && npm run dev
+
+frontend-check:
+	cd frontend && npm run lint && npm test && npm run build
+
+# Needs Docker, Go and: cd frontend && npx playwright install chromium
+test-frontend-e2e:
+	python3 scripts/frontend_e2e.py

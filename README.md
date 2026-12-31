@@ -1,7 +1,7 @@
 # Restaurant Management App
 
-Backend quản lý một nhà hàng, triển khai tuần tự theo [`plan.md`](plan.md).
-Chưa có frontend. MVP chưa tích hợp thanh toán thật hoặc chứng nhận tuân thủ
+Backend Go và frontend React quản lý một nhà hàng, triển khai tuần tự theo
+[`plan.md`](plan.md). MVP chưa tích hợp thanh toán thật hoặc chứng nhận tuân thủ
 quy định POS/thuế tại Đức.
 
 ## Tiến độ
@@ -19,6 +19,7 @@ quy định POS/thuế tại Đức.
 - [x] Refund root-only theo allocation, idempotency và ledger bất biến.
 - [x] Báo cáo dòng tiền root-only theo ngày/người thu, Europe/Berlin và DST.
 - [x] E2E binary/container, non-root image, dev seed, encrypted backup/restore và chuẩn bị release.
+- [x] Frontend React: bàn, gọi món, chia bill, hoàn tiền, quản trị và báo cáo; E2E trình duyệt.
 
 **MVP đã triển khai đủ các phần trong plan; chưa duyệt/publish release hoặc deploy
 production.** `main` vẫn chờ người dùng kiểm tra `dev`. Các giới hạn POS/thuế, vận hành
@@ -47,6 +48,7 @@ Xem [documentation/README.md](documentation/README.md):
 10. [Refund lifecycle](documentation/10-refund-lifecycle.md).
 11. [Revenue reports](documentation/11-revenue-reports.md).
 12. [Release readiness, E2E, image, backup/restore](documentation/12-release-readiness.md).
+13. [Frontend React](documentation/13-frontend.md).
 
 Tài liệu mô tả phần đã chạy/test được và giới hạn hiện tại, không đánh dấu schema
 là API đã hoàn thành.
@@ -56,6 +58,7 @@ là API đã hoàn thành.
 - Go **1.27.5** (pin trong `go.mod` và CI).
 - Docker Engine + Compose v2 nếu chạy PostgreSQL local.
 - PostgreSQL 17; production phải dùng secrets riêng và cấu hình TLS phù hợp.
+- Node.js 22.12+ cho frontend.
 - Python 3 cho binary E2E/dev seed; Docker, Bash/GNU tools và GnuPG cho image/restore drill.
 
 ## Chạy local
@@ -77,6 +80,15 @@ make run
 local; không dùng mật khẩu ví dụ hoặc `sslmode=disable` cho production.
 Compose bind DB vào loopback và dùng named volume riêng, không dùng dữ liệu cũ.
 Đổi POSTGRES_PASSWORD sau khi volume đã được tạo không tự đổi mật khẩu trong DB.
+
+Chạy giao diện ở terminal thứ hai, rồi mở http://localhost:5173:
+
+```sh
+make frontend-install
+make frontend-dev
+```
+
+Lần đầu cần tạo tài khoản root theo [phần 03](documentation/03-root-bootstrap.md).
 
 ```sh
 curl -i http://127.0.0.1:8080/api/v1/health/live
