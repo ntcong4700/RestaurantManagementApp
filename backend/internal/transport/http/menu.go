@@ -19,6 +19,7 @@ type MenuUseCases interface {
 	CheckAccess(context.Context, string, bool) error
 	CreateCategory(context.Context, string, string) (domain.Category, error)
 	UpdateCategory(context.Context, string, string, domain.CategoryPatch) (domain.Category, error)
+	DeleteCategory(context.Context, string, string, int) error
 	ListCategories(context.Context, string, domain.Filter) (domain.CategoryPage, error)
 	CreateItem(context.Context, string, domain.NewItem) (domain.Item, error)
 	UpdateItem(context.Context, string, string, domain.ItemPatch) (domain.Item, error)
@@ -34,6 +35,7 @@ func WithMenu(menu MenuUseCases) Option {
 		r.With(h.guard(false)).Get("/api/v1/menu/items", h.items)
 		r.With(h.guard(true)).Post("/api/v1/menu/categories", h.createCategory)
 		r.With(h.guard(true)).Patch("/api/v1/menu/categories/{id}", h.updateCategory)
+		r.With(h.guard(true)).Delete("/api/v1/menu/categories/{id}", h.deleteCategory)
 		r.With(h.guard(true)).Post("/api/v1/menu/items", h.createItem)
 		r.With(h.guard(true)).Patch("/api/v1/menu/items/{id}", h.updateItem)
 		r.With(h.guard(true)).Delete("/api/v1/menu/items/{id}", h.deleteItem)
@@ -71,7 +73,7 @@ func menuError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, domain.ErrNotFound):
 		writeError(w, r, http.StatusNotFound, "not_found", "Menu resource not found")
 	case errors.Is(err, domain.ErrConflict):
-		writeError(w, r, http.StatusConflict, "conflict", "Menu number already reserved or category inactive")
+		writeError(w, r, http.StatusConflict, "conflict", "Menu number already reserved, category inactive or its items changed")
 	default:
 		writeError(w, r, http.StatusInternalServerError, "internal_error", "Internal server error")
 	}
@@ -291,6 +293,29 @@ func (h *menuHandler) createItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, menuItemResponse(item))
+}
+
+// deleteCategory takes ?items=N, the number of items deleted with it; default 0.
+func (h *menuHandler) deleteCategory(w http.ResponseWriter, r *http.Request) {
+	items := 0
+	if r.URL.RawQuery != "" {
+		query, err := url.ParseQuery(r.URL.RawQuery)
+		if err == nil && (len(query) != 1 || len(query["items"]) != 1) {
+			err = domain.ErrInvalidInput
+		}
+		if err == nil {
+			items, err = strconv.Atoi(query.Get("items"))
+		}
+		if err != nil || items < 0 {
+			menuError(w, r, domain.ErrInvalidInput)
+			return
+		}
+	}
+	if err := h.menu.DeleteCategory(r.Context(), bearer(r), chi.URLParam(r, "id"), items); err != nil {
+		menuError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *menuHandler) deleteItem(w http.ResponseWriter, r *http.Request) {

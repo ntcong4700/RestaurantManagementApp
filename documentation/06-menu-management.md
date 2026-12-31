@@ -15,7 +15,7 @@ khi client gọi order sau đó; use case order kiểm tra lại trong transacti
 
 Export environment như README, chạy `make migrate-up`, kiểm tra
 `make migrate-status` rồi `make run`. Phần menu dùng schema đến version 4;
-binary hiện tại còn yêu cầu versions 5–11: dining/order/payment/refund/report ở phần 07–11, size và thứ tự menu ở version 10, xóa món ở version 11.
+binary hiện tại còn yêu cầu versions 5–12: dining/order/payment/refund/report ở phần 07–11, size và thứ tự menu ở version 10, xóa món/danh mục ở version 11–12.
 
 Migration `00004_menu.sql` tạo `menu_categories`, `menu_items`, các constraints,
 indexes và triggers giữ số món/lịch sử. Không sửa migration cũ, không seed menu
@@ -32,6 +32,7 @@ Prefix `/api/v1`; bearer access token bắt buộc. Routes:
 | GET | `/menu/categories` | root/staff đã đổi password tạm | `200`, category page |
 | POST | `/menu/categories` | root | `201`, category |
 | PATCH | `/menu/categories/{id}` | root | `200`, category |
+| DELETE | `/menu/categories/{id}?items=N` | root | `204`, không có body |
 | GET | `/menu/items` | root/staff đã đổi password tạm | `200`, item page |
 | POST | `/menu/items` | root | `201`, item |
 | PATCH | `/menu/items/{id}` | root | `200`, item |
@@ -59,7 +60,7 @@ active khi create. Danh mục đích phải tồn tại và đang active.
 
 PATCH category cho phép `name`, `active`, `position`. PATCH item cho phép `name`,
 `price_cents`, `sizes`, `category_id`, `active`; không cho đổi `menu_number` hoặc currency.
-Không có API xóa danh mục hoặc GET một item theo ID.
+Không có API GET một item theo ID.
 
 Response category có `id`, `name`, `active`, `position`, `created_at`. Item có `id`,
 `menu_number`, `name`, `price_cents`, `sizes`, `currency`, `active`, `category` (object
@@ -120,12 +121,16 @@ file là euro (`12.5`, `12.50` hoặc `"12,50"`):
   có thể mất chính xác trên `2^53`. Chưa có phép nhân/cộng tiền order ở phần này;
   phần order/payment phải kiểm tra overflow trước khi tính.
 
-## Xóa món
+## Xóa món và danh mục
 
 Trang Menu → **Edit** → **Delete…**, chỉ root. Đây là xóa mềm (`deleted_at`): món biến mất khỏi
 mọi danh sách, không gọi, sửa hay khôi phục được, xóa lần nữa trả `404`. Dòng dữ liệu vẫn còn vì bill
 cũ tham chiếu tới nó; tên và giá trên bill, doanh thu không đổi. Audit: `menu.item_deleted`.
 Chỉ hết món tạm thời thì nên tắt “On sale”.
+
+Xóa danh mục (cùng cách) xóa luôn các món bên trong, kể cả món ngừng bán. `items` là số món
+người dùng đã thấy và xác nhận; khác thực tế thì trả `409` và không xóa gì. Danh mục rỗng không
+cần gửi `items`. Audit: `menu.category_deleted` và `menu.item_deleted` cho từng món.
 
 ## Ngừng bán danh mục/món
 
