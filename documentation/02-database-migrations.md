@@ -30,6 +30,8 @@ Migration `00010_menu_sizes_order.sql` ở [phần 06](06-menu-management.md) th
 và size món; giữ menu/order hiện có. Down 10 xóa size và thứ tự, bill cũ vẫn giữ nguyên.
 Migration `00011_menu_item_delete.sql` thêm xóa mềm món và cho dùng lại số món đã xóa. Down 11
 đưa món đã xóa về "ngừng bán", và dừng lại nếu số của món đó đã được dùng cho món khác.
+Migration `00012_menu_category_delete.sql` thêm xóa mềm danh mục. Down 12 đưa danh mục đã xóa về
+"không dùng".
 Không seed user, password mặc định hoặc root. Bootstrap root qua CLI kín được
 triển khai ở [phần 03](03-root-bootstrap.md); schema trước bootstrap có thể có **0 root**, nhưng không thể có
 hơn **1 root hoạt động**.

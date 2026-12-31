@@ -13,7 +13,7 @@ Không dùng bản hiện tại để vận hành bán hàng thật.
 ## Chạy và nâng cấp
 
 Export environment như README, chạy `make migrate-up`, kiểm tra status rồi
-`make run`. Binary hiện tại yêu cầu schema versions `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]`.
+`make run`. Binary hiện tại yêu cầu schema versions `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]`.
 
 Migration `00005_dining.sql` thêm `restaurant_tables`, `dining_sessions`, indexes
 và triggers giữ invariant/lịch sử. Không reset user, revoke auth sessions hoặc

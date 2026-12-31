@@ -16,7 +16,7 @@ Không chèn payment hoặc đóng phiên qua SQL trên DB vận hành. Chưa d�
 ## Chạy và nâng cấp
 
 Theo README: export environment, `make migrate-up`, `make migrate-status`, `make run`.
-Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]`; không auto-migrate khi startup.
+Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]`; không auto-migrate khi startup.
 Migration `00006_orders.sql` giữ nguyên users/auth/menu/bàn/phiên cũ.
 Phiên cũ chưa có món đọc thành `items: []`, totals 0, `payment_status: unpaid`.
 

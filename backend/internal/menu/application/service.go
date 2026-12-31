@@ -19,6 +19,7 @@ type TokenDigester interface {
 type Store interface {
 	CreateCategory(context.Context, auth.Actor, string, time.Time) (domain.Category, error)
 	UpdateCategory(context.Context, auth.Actor, string, domain.CategoryPatch, time.Time) (domain.Category, error)
+	DeleteCategory(context.Context, auth.Actor, string, int, time.Time) error
 	ListCategories(context.Context, auth.Actor, domain.Filter, time.Time) (domain.CategoryPage, error)
 	CreateItem(context.Context, auth.Actor, domain.NewItem, time.Time) (domain.Item, error)
 	UpdateItem(context.Context, auth.Actor, string, domain.ItemPatch, time.Time) (domain.Item, error)
@@ -86,6 +87,20 @@ func (s *Service) UpdateCategory(ctx context.Context, access, id string, patch d
 		return domain.Category{}, err
 	}
 	return s.store.UpdateCategory(ctx, actor, id, patch, s.currentTime())
+}
+
+// DeleteCategory removes a category with its items. The caller states how many
+// items it holds, so items nobody has seen are never deleted along with it.
+func (s *Service) DeleteCategory(ctx context.Context, access, id string, items int) error {
+	actor, err := s.authorize(ctx, access, true)
+	if err != nil {
+		return err
+	}
+	id, err = domain.NormalizeID(id)
+	if err != nil {
+		return err
+	}
+	return s.store.DeleteCategory(ctx, actor, id, items, s.currentTime())
 }
 
 func (s *Service) ListCategories(ctx context.Context, access string, filter domain.Filter) (domain.CategoryPage, error) {

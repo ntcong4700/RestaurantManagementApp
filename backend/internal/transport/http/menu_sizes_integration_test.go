@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -264,11 +265,76 @@ func TestDeletedItemLeavesTheMenuButNotTheBill(t *testing.T) {
 		t.Fatalf("wrong item ordered: %+v", line)
 	}
 	detail, err := o.dining.GetSession(ctx, o.staff.AccessToken, o.session.ID)
-	if err != nil || detail.Items[0].NameSnapshot != "Original" || detail.Totals.OrderedCents != 2*1299+500 {
+	// Both lines share the fixed test clock, so their order is not defined.
+	kept := slices.ContainsFunc(detail.Items, func(line domain.OrderItem) bool {
+		return line.NameSnapshot == "Original" && line.UnitPriceCents == 1299 && line.OrderedQty == 2
+	})
+	if err != nil || !kept || detail.Totals.OrderedCents != 2*1299+500 {
 		t.Fatalf("delete changed the bill: %+v %v", detail, err)
 	}
 	var audits int
 	if err := o.f.pool.QueryRow(ctx, "SELECT count(*) FROM audit_logs WHERE action='menu.item_deleted' AND entity_id=$1", o.item.ID).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("audit events: %d %v", audits, err)
+	}
+}
+
+func TestDeletedCategoryTakesItsItemsButNotTheBill(t *testing.T) {
+	o := setupOrder(t)
+	ctx := context.Background()
+	o.add(t, 2)
+	category := o.item.Category.ID
+	path := "/menu/categories/" + category
+	router := NewRouter(nil, slog.New(slog.NewTextHandler(io.Discard, nil)), WithMenu(o.menu))
+	remove := func(path, access string, status int) {
+		t.Helper()
+		if res := staffRequest(t, router, "DELETE", path, access, nil); res.Code != status {
+			t.Fatalf("DELETE %s: %d want %d", path, res.Code, status)
+		}
+	}
+	remove(path+"?items=1", "", 401)
+	remove(path+"?items=1", o.staff.AccessToken, 403)
+	for _, query := range []string{"?items=", "?items=-1", "?items=x", "?items=1&items=1", "?other=1"} {
+		remove(path+query, o.root.AccessToken, 400)
+	}
+	// Without the right item count nothing is deleted.
+	remove(path, o.root.AccessToken, 409)
+	remove(path+"?items=2", o.root.AccessToken, 409)
+	if page, err := o.menu.ListItems(ctx, o.root.AccessToken, menu.Filter{Limit: 20}); err != nil || page.Total != 1 {
+		t.Fatalf("refused delete changed the menu: %+v %v", page, err)
+	}
+	remove(path+"?items=1", o.root.AccessToken, 204)
+	remove(path, o.root.AccessToken, 404)
+	items, err := o.menu.ListItems(ctx, o.root.AccessToken, menu.Filter{Limit: 20, Active: "all"})
+	if err != nil || items.Total != 0 {
+		t.Fatalf("items survived: %+v %v", items, err)
+	}
+	categories, err := o.menu.ListCategories(ctx, o.root.AccessToken, menu.Filter{Limit: 20, Active: "all"})
+	if err != nil || categories.Total != 0 {
+		t.Fatalf("category survived: %+v %v", categories, err)
+	}
+	on := true
+	if _, err := o.menu.UpdateCategory(ctx, o.root.AccessToken, category, menu.CategoryPatch{Active: &on}); !errors.Is(err, menu.ErrNotFound) {
+		t.Fatal("deleted category could be edited")
+	}
+	if _, err := o.menu.CreateItem(ctx, o.root.AccessToken, menu.NewItem{MenuNumber: "B1", Name: "Item", CategoryID: category}); !errors.Is(err, menu.ErrNotFound) {
+		t.Fatal("item added to a deleted category")
+	}
+	// Name and numbers are free again; an empty category needs no count.
+	result, err := o.menu.Import(ctx, o.root.AccessToken, []menu.ImportCategory{{Name: "Food", Items: []menu.NewItem{{MenuNumber: "A01", Name: "New", PriceCents: 500}}}})
+	if err != nil || result.CategoriesCreated != 1 || result.Created != 1 {
+		t.Fatalf("import after delete: %+v %v", result, err)
+	}
+	empty, err := o.menu.CreateCategory(ctx, o.root.AccessToken, "Empty")
+	if err != nil || empty.Position != 2 {
+		t.Fatalf("position after delete: %+v %v", empty, err)
+	}
+	remove("/menu/categories/"+empty.ID, o.root.AccessToken, 204)
+	detail, err := o.dining.GetSession(ctx, o.staff.AccessToken, o.session.ID)
+	if err != nil || detail.Items[0].NameSnapshot != "Original" || detail.Totals.OrderedCents != 2*1299 {
+		t.Fatalf("delete changed the bill: %+v %v", detail, err)
+	}
+	var audits int
+	if err := o.f.pool.QueryRow(ctx, "SELECT count(*) FROM audit_logs WHERE action IN ('menu.item_deleted','menu.category_deleted')").Scan(&audits); err != nil || audits != 3 {
 		t.Fatalf("audit events: %d %v", audits, err)
 	}
 }
