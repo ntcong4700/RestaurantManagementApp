@@ -1,6 +1,7 @@
-import { useState } from 'react'
-import { Link, NavLink, Navigate, Outlet, Route, Routes } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { logout } from './api'
+import { Bowl } from './Bowl'
 import { ChangePassword, Login } from './pages/Account'
 import { History } from './pages/History'
 import { MenuAdmin } from './pages/MenuAdmin'
@@ -15,6 +16,18 @@ import { useUser } from './user'
 function Layout() {
   const user = useUser()!
   const [leaving, setLeaving] = useState(false)
+  const { pathname } = useLocation()
+  const menu = useRef<HTMLElement>(null)
+  // On a phone the links scroll sideways: keep the current one in sight.
+  useEffect(() => {
+    const show = () => {
+      const active = menu.current?.querySelector<HTMLElement>('.active')
+      if (active) menu.current!.scrollLeft = active.offsetLeft - (menu.current!.clientWidth - active.offsetWidth) / 2
+    }
+    show()
+    window.addEventListener('resize', show)
+    return () => window.removeEventListener('resize', show)
+  }, [pathname])
   const links: [string, string][] = [['/', 'Tables'], ['/history', 'Closed bills']]
   if (user.role === 'root') {
     links.push(['/admin/menu', 'Menu'], ['/admin/tables', 'Manage tables'], ['/admin/staff', 'Staff'], ['/admin/reports', 'Revenue'])
@@ -22,8 +35,8 @@ function Layout() {
   return (
     <>
       <header className="topbar">
-        <Link to="/" className="brand">Restaurant</Link>
-        <nav aria-label="Main">
+        <Link to="/" className="brand"><Bowl />Restaurant</Link>
+        <nav aria-label="Main" ref={menu}>
           {links.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'}>{label}</NavLink>)}
         </nav>
         <div className="account">

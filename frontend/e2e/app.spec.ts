@@ -15,6 +15,38 @@ const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole
 const noOverflow = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
 
+/** Text and controls that cover each other or stick out of their page. Floating bars are meant to cover. */
+const collisions = (page: Page) => page.evaluate(() => {
+  const floats = (node: Element | null): boolean =>
+    !!node && (['sticky', 'fixed'].includes(getComputedStyle(node).position) || floats(node.parentElement))
+  const scrolls = (node: Element | null): boolean =>
+    !!node && node !== document.body && (/auto|scroll/.test(getComputedStyle(node).overflowX) || scrolls(node.parentElement))
+  const nodes = [...document.querySelectorAll('#root :is(button, a, input, select, label, h1, h2, h3, strong, small, dt, dd, th, td, p, span)')]
+    .filter((node) => node.checkVisibility({ visibilityProperty: true }) && node.getClientRects().length && !floats(node))
+  const boxes = nodes.map((node) => ({ node, box: node.getBoundingClientRect(), text: `${node.tagName} ${(node.textContent || (node as HTMLInputElement).type || '').trim().slice(0, 30)}` }))
+  const found: string[] = []
+  for (const [index, one] of boxes.entries()) {
+    if (!scrolls(one.node) && (one.box.right > innerWidth + 1 || one.box.left < -1)) found.push(`${one.text} leaves the screen`)
+    for (const other of boxes.slice(index + 1)) {
+      if (one.node.contains(other.node) || other.node.contains(one.node)) continue
+      const width = Math.min(one.box.right, other.box.right) - Math.max(one.box.left, other.box.left)
+      const height = Math.min(one.box.bottom, other.box.bottom) - Math.max(one.box.top, other.box.top)
+      if (width > 2 && height > 3 && !scrolls(one.node) && !scrolls(other.node)) found.push(`${one.text} | ${other.text}`)
+    }
+  }
+  return found
+})
+// Small phone, iPhone 15 Pro Max upright, zoomed to 150 % and sideways, tablet, desktop.
+const screens = [[320, 640], [430, 932], [287, 621], [932, 430], [744, 1133], [1280, 720]] as const
+async function layoutHolds(page: Page, name: string) {
+  for (const [width, height] of screens) {
+    await page.setViewportSize({ width, height })
+    await noOverflow(page)
+    expect.soft(await collisions(page), `${name} at ${width}×${height}`).toEqual([])
+    if (width === 430 || width === 932) await shot(page, `${name}-${width}`)
+  }
+}
+
 test('one evening: setup, order, split, lost response, cancel, close, refund, report', async ({ page, browser }) => {
   const problems: string[] = []
   page.on('pageerror', (error) => problems.push(error.message))
@@ -256,6 +288,21 @@ test('menu: import JSON, order categories, choose a size', async ({ page }) => {
   await page.getByRole('button', { name: /^Bill/ }).click()
   await expect(page.locator('.lines strong')).toHaveText(['Bún bò Huế (Groß)', 'Bún bò Huế (Klein)'])
   await expect(page.locator('.due')).toContainText('€22.00')
+
+  // Every page keeps its shape on every screen
+  await layoutHolds(page, '20-bill')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Order', exact: true }).click()
+  await layoutHolds(page, '21-order')
+  for (const [name, link, ready] of [['22-tables', 'Tables', 'Table 10'], ['23-history', 'Closed bills', 'No bills have been closed'], ['24-menu', 'Menu', 'Mochi'],
+    ['25-manage', 'Manage tables', 'Add table'], ['26-staff', 'Staff', 'waiter.one'], ['27-revenue', 'Revenue', 'By collector']] as const) {
+    await nav(page, link)
+    await expect(page.getByText(ready).first()).toBeVisible()
+    await layoutHolds(page, name)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.getByRole('navigation').getByRole('link', { name: link, exact: true })).toBeInViewport({ ratio: 0.95 })
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
 
   // Deleting an ordered item: gone from the menu, still on the bill
   await nav(page, 'Menu')

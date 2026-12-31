@@ -97,7 +97,7 @@ export function OrderEntry({ sessionId, onChanged }: { sessionId: string; onChan
       {menu.isError && !menu.data && <LoadError message={describe(menu.error)} retry={() => void menu.refetch()} />}
       {menu.data && shown.length === 0 && <p className="empty">{needle ? `No items match “${search.trim()}”.` : 'The menu has no items yet.'}</p>}
       {needle || category || categories.length < 2 ? <MenuGrid items={shown} disabled={busy} onPick={add} /> : categories.map(([id, name]) => (
-        <section key={id} className="group" aria-label={name}>
+        <section key={id} className="group" aria-label={name} data-tone={(items.find((item) => item.category.id === id)?.category.position ?? 0) % 4}>
           <h2>{name}</h2>
           <MenuGrid items={shown.filter((item) => item.category.id === id)} disabled={busy} onPick={add} />
         </section>
@@ -141,7 +141,7 @@ function MenuGrid({ items, disabled, onPick }: { items: MenuItem[]; disabled: bo
   return (
     <ul className="menu-grid">
       {items.map((item) => (
-        <li key={item.id}>
+        <li key={item.id} data-tone={item.category.position % 4}>
           <button type="button" onClick={() => onPick(item)} disabled={disabled}>
             <span className="num">{item.menu_number}</span>
             <strong>{item.name}</strong>
