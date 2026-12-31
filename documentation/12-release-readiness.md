@@ -7,7 +7,7 @@ qua API, backup mã hóa và restore drill vào DB mới. CI chạy cả Go/race
 container/restore acceptance. **Đây là chuẩn bị release của MVP**, không phải
 deployment production, release tag, registry publish hoặc phê duyệt merge `main`.
 
-Chưa có frontend, terminal thật, VAT/tip/discount/hóa đơn thuế hoặc xác nhận
+Frontend có ở [phần 13](13-frontend.md), chưa đóng gói deploy. Chưa có terminal thật, VAT/tip/discount/hóa đơn thuế hoặc xác nhận
 POS/TSE/thuế Đức. Chưa benchmark dữ liệu lớn, HA, PITR/WAL archive hoặc chứng minh
 RPO/RTO thực tế. Những việc này cần chốt với người vận hành/kế toán trước bán hàng.
 
