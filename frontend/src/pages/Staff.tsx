@@ -18,7 +18,7 @@ export function StaffPage() {
       {query.isPending && <Loading />}
       {query.isError && <LoadError message={describe(query.error)} retry={() => void query.refetch()} />}
       {query.data?.length === 0 && <p className="empty">There are no staff accounts yet.</p>}
-      <ul className="rows">
+      <ul className="rows staff-rows">
         {query.data?.map((staff) => (
           <li key={staff.id} className={staff.status === 'active' ? '' : 'inactive'}>
             <strong>{staff.username}</strong>

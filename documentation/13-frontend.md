@@ -63,9 +63,14 @@ là HTTP không mã hóa, chỉ dùng với dữ liệu thử.
 
 ## Giao diện
 
+Theo phong cách iOS: nền xám nhạt, khối trắng bo tròn, thanh trên trong mờ, công tắc và nút chia đoạn
+kiểu iPhone. Màn hình tới 860px có thanh tab ở đáy; tới 600px hộp thoại trượt lên từ dưới.
 Đỏ sơn mài và vàng cho thương hiệu, xanh ngọc cho nút hành động, đỏ tươi chỉ dùng cho xóa/hủy/hoàn
-tiền. Không dùng đường viền: các khối tách nhau bằng màu nền và bóng mềm. Màu nằm trong `:root` của `src/styles.css`; mỗi danh mục có một trong bốn màu (`data-tone`).
-Tiêu đề dùng Playfair Display, chữ thường Be Vietnam Pro, cả hai có đủ dấu tiếng Việt và tự host.
+tiền. Không dùng đường viền: các khối tách nhau bằng màu nền và bóng mềm. Màu nằm trong `:root` của
+`src/styles.css`; mỗi danh mục có một trong bốn màu (`data-tone`).
+Chữ dùng San Francisco có sẵn trên máy Apple, máy khác dùng Be Vietnam Pro tự host. Icon ở `src/Icon.tsx`.
+Trên iPhone có thể “Add to Home Screen” để mở toàn màn hình với icon riêng (`src/icon.png`). Phiên đăng
+nhập và món chưa gửi nằm trong `sessionStorage`, nên tắt hẳn app là phải đăng nhập lại và mất món chưa gửi.
 Hình tô phở ở `src/Bowl.tsx`; hơi nước đứng yên khi máy bật giảm chuyển động.
 
 ## Kiểm thử
