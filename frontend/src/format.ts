@@ -1,6 +1,9 @@
 const euro = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' })
 export const money = (cents: number) => euro.format(cents / 100)
 
+export const itemPrice = (item: { price_cents: number; sizes: { name: string; price_cents: number }[] }) =>
+  item.sizes.length ? item.sizes.map((size) => `${size.name} ${money(size.price_cents)}`.replaceAll(' ', '\u00a0')).join(' · ') : money(item.price_cents)
+
 /** Parses "12", "12,5" or "12.50" to cents without floating point. Null if invalid. */
 export function parseMoney(input: string): number | null {
   const match = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(input.trim())

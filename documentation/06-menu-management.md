@@ -15,7 +15,7 @@ khi client gọi order sau đó; use case order kiểm tra lại trong transacti
 
 Export environment như README, chạy `make migrate-up`, kiểm tra
 `make migrate-status` rồi `make run`. Phần menu dùng schema đến version 4;
-binary hiện tại còn yêu cầu versions 5–9 cho dining/order/payment/refund/report ở phần 07–11.
+binary hiện tại còn yêu cầu versions 5–10: dining/order/payment/refund/report ở phần 07–11, size và thứ tự menu ở version 10.
 
 Migration `00004_menu.sql` tạo `menu_categories`, `menu_items`, các constraints,
 indexes và triggers giữ số món/lịch sử. Không sửa migration cũ, không seed menu
@@ -35,8 +35,9 @@ Prefix `/api/v1`; bearer access token bắt buộc. Routes:
 | GET | `/menu/items` | root/staff đã đổi password tạm | `200`, item page |
 | POST | `/menu/items` | root | `201`, item |
 | PATCH | `/menu/items/{id}` | root | `200`, item |
+| POST | `/menu/import` | root | `200`, số món mới/đổi/giữ nguyên |
 
-JSON body tối đa 8 KiB, `Content-Type: application/json`, từ chối field lạ và
+JSON body tối đa 8 KiB (import: 1 MiB), `Content-Type: application/json`, từ chối field lạ và
 nhiều JSON values. PATCH cần ít nhất một field; `null` không có nghĩa “giữ nguyên”
 hay “xóa field”, mà bị từ chối. `false` và `0` được giữ đúng ý nghĩa.
 
@@ -55,13 +56,52 @@ Item create:
 Server tạo UUID, đặt active=true và currency=EUR. Không gửi currency, ID hoặc
 active khi create. Danh mục đích phải tồn tại và đang active.
 
-PATCH category cho phép `name`, `active`. PATCH item cho phép `name`,
-`price_cents`, `category_id`, `active`; không cho đổi `menu_number` hoặc currency.
+PATCH category cho phép `name`, `active`, `position`. PATCH item cho phép `name`,
+`price_cents`, `sizes`, `category_id`, `active`; không cho đổi `menu_number` hoặc currency.
 Không có API DELETE hoặc GET một item theo ID.
 
-Response category có `id`, `name`, `active`, `created_at`. Item có `id`,
-`menu_number`, `name`, `price_cents`, `currency`, `active`, `category` (object
+Response category có `id`, `name`, `active`, `position`, `created_at`. Item có `id`,
+`menu_number`, `name`, `price_cents`, `sizes`, `currency`, `active`, `category` (object
 category đầy đủ) và `created_at`. Không lộ actor/session/password/token.
+
+## Size có giá riêng
+
+Một món giữ một số, có 0–10 size. Khi tạo, gửi **hoặc** `price_cents` **hoặc** `sizes`:
+
+```json
+{"menu_number":"15","name":"Bún bò Huế","category_id":"<uuid>",
+ "sizes":[{"name":"Klein","price_cents":950},{"name":"Groß","price_cents":1250}]}
+```
+
+Tên size 1–30 ký tự, không trùng trong một món (không phân biệt hoa/thường). Món có size thì
+`price_cents` trong response là giá thấp nhất. PATCH `sizes` thay toàn bộ danh sách; `[]` bỏ
+hết size. Không đổi được `price_cents` khi món còn size. Gọi món có size: xem phần 08.
+
+## Thứ tự danh mục
+
+`position` bắt đầu từ 1. Danh mục mới nằm cuối. PATCH `{"position":1}` chuyển danh mục lên đầu,
+các danh mục khác tự dịch và đánh số lại. Migration 10 xếp danh mục có sẵn theo tên:
+Vorspeisen, Hauptspeisen, Nachtisch (và tên tiếng Anh tương ứng), rồi các danh mục còn lại.
+
+## Import JSON
+
+Trang Menu → **Import JSON**: chọn file hoặc dán nội dung, xem trước, rồi bấm Import. Giá trong
+file là euro (`12.5`, `12.50` hoặc `"12,50"`):
+
+```json
+{"categories":[
+  {"name":"Vorspeisen","items":[{"number":"1","name":"Frühlingsrollen","price":5.50}]},
+  {"name":"Hauptspeisen","items":[{"number":"15","name":"Bún bò Huế",
+    "sizes":[{"name":"Klein","price":9.50},{"name":"Groß","price":12.50}]}]}
+]}
+```
+
+- Danh mục khớp theo tên (không phân biệt hoa/thường); chưa có thì tạo ở cuối theo thứ tự file.
+- Món khớp theo số: chưa có thì thêm, có rồi thì cập nhật tên, giá, size, danh mục. Món đang
+  ngừng bán vẫn ngừng bán. Món không có trong file giữ nguyên.
+- Tất cả trong một transaction: một dòng sai thì không có gì được ghi. Tối đa 1000 món/lần.
+- Giao diện đổi euro sang cents rồi gọi `POST /menu/import`; API nhận `menu_number`,
+  `price_cents` và `sizes` như khi tạo món. `409` nếu danh mục đang ngừng dùng.
 
 ## Quy tắc số món, tên và tiền
 
@@ -113,14 +153,14 @@ GET /api/v1/menu/items?active=all
 - Không bỏ dấu/chuẩn hóa Unicode; `pho` không mặc định match `Phở`.
 - `%`, `_`, dấu nháy và backslash trong query là ký tự literal, không có wildcard
   SQL hay cú pháp tìm kiếm đặc biệt. Query luôn parameterized.
-- Thứ tự: số món khớp q chính xác trước, rồi menu_number theo C collation,
-  sau đó ID. Đây là thứ tự chuỗi, không phải sort số tự nhiên: `01`, `1`, `12`, `2`.
+- Thứ tự: số món khớp q chính xác trước, rồi danh mục theo `position`, rồi số món theo thứ
+  tự tự nhiên: `2`, `10`, `15`, `15A`, sau đó số bắt đầu bằng chữ: `D2`, `D10`.
 - `category_id` tùy chọn. UUID hợp lệ nhưng không tồn tại trả page rỗng, không 404.
 - `limit`: mặc định 20, 1–100. `offset`: mặc định 0, 0–10.000.
 - `active`: mặc định `true`; `false`/`all` là view quản trị **chỉ root**.
 - Từ chối tham số lạ, trùng, rỗng, UUID/số sai hoặc q quá dài.
 
-Category list hỗ trợ `limit`, `offset`, `active`, sort theo name C collation
+Category list hỗ trợ `limit`, `offset`, `active`, sort theo `position`, name
 và ID; không nhận q/number/category_id.
 
 Page có `items`, `total`, `limit`, `offset`. Không có kết quả thì `items: []`,

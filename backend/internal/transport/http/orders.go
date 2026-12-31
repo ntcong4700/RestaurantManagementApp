@@ -51,6 +51,7 @@ func (h *diningHandler) addItem(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		MenuNumber json.RawMessage `json:"menu_number"`
 		MenuItemID json.RawMessage `json:"menu_item_id"`
+		Size       json.RawMessage `json:"size"`
 		Quantity   *int64          `json:"quantity"`
 	}
 	if !decodeAuth(w, r, &body) {
@@ -58,12 +59,13 @@ func (h *diningHandler) addItem(w http.ResponseWriter, r *http.Request) {
 	}
 	number, err1 := optionalJSONField[string](body.MenuNumber)
 	id, err2 := optionalJSONField[string](body.MenuItemID)
-	if err1 != nil || err2 != nil || body.Quantity == nil {
+	size, err3 := optionalJSONField[string](body.Size)
+	if err1 != nil || err2 != nil || err3 != nil || body.Quantity == nil {
 		diningError(w, r, domain.ErrInvalidInput)
 		return
 	}
 	item, err := h.dining.AddItem(r.Context(), bearer(r), chi.URLParam(r, "id"),
-		domain.AddItemInput{MenuNumber: number, MenuItemID: id, Quantity: *body.Quantity})
+		domain.AddItemInput{MenuNumber: number, MenuItemID: id, Size: size, Quantity: *body.Quantity})
 	if err != nil {
 		diningError(w, r, err)
 		return

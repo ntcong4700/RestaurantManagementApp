@@ -16,6 +16,7 @@ const MaxSessionItems = 1000
 type AddItemInput struct {
 	MenuNumber *string
 	MenuItemID *string
+	Size       *string // required exactly when the item has sizes
 	Quantity   int64
 }
 
@@ -35,6 +36,13 @@ func (i AddItemInput) Normalize() (AddItemInput, error) {
 			return i, err
 		}
 		i.MenuItemID = &id
+	}
+	if i.Size != nil {
+		size, err := menu.NormalizeSizeName(*i.Size)
+		if err != nil {
+			return i, ErrInvalidInput
+		}
+		i.Size = &size
 	}
 	return i, nil
 }

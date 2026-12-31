@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import { ApiError, post } from './api'
-import type { MenuItem } from './types'
+import type { MenuItem, Size } from './types'
 
 /** `unsure`: a request was sent but its result is unknown, so staff must check the bill. */
-export type DraftLine = { id: string; number: string; name: string; price: number; quantity: number; unsure?: boolean }
+export type DraftLine = { id: string; size?: string; number: string; name: string; price: number; quantity: number; unsure?: boolean }
 type State = { lines: DraftLine[]; sending: boolean }
 
 // Kept outside React: sending must stay correct if the user leaves the page or reloads.
@@ -38,12 +38,15 @@ export function editDraft(sessionId: string, edit: (lines: DraftLine[]) => Draft
   const state = draftState(sessionId)
   if (!state.sending) update(sessionId, { ...state, lines: edit(state.lines) })
 }
-export const addToDraft = (sessionId: string, item: MenuItem) =>
+export const addToDraft = (sessionId: string, item: MenuItem, size?: Size) =>
   editDraft(sessionId, (lines) => {
-    const known = lines.find((line) => line.id === item.id && !line.unsure)
+    const known = lines.find((line) => line.id === item.id && line.size === size?.name && !line.unsure)
     return known
       ? lines.map((line) => (line === known ? { ...line, quantity: line.quantity + 1 } : line))
-      : [...lines, { id: item.id, number: item.menu_number, name: item.name, price: item.price_cents, quantity: 1 }]
+      : [...lines, {
+          id: item.id, number: item.menu_number, quantity: 1,
+          ...(size ? { size: size.name, name: `${item.name} (${size.name})`, price: size.price_cents } : { name: item.name, price: item.price_cents }),
+        }]
   })
 
 /** Sends line by line. The API has no idempotency for order lines, so never auto-retry. */
@@ -57,7 +60,7 @@ export async function sendDraft(sessionId: string): Promise<{ sent: number; fail
       // Saved as unsure before sending, so a reload mid-request cannot resend it silently.
       update(sessionId, { sending: true, lines: [{ ...line, unsure: true }, ...rest] })
       try {
-        await post(`/sessions/${sessionId}/items`, { menu_item_id: line.id, quantity: line.quantity })
+        await post(`/sessions/${sessionId}/items`, { menu_item_id: line.id, ...(line.size && { size: line.size }), quantity: line.quantity })
       } catch (error) {
         const unsure = !(error instanceof ApiError) || error.unknownOutcome
         update(sessionId, { sending: true, lines: [unsure ? { ...line, unsure } : line, ...rest] })
