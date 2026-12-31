@@ -23,9 +23,12 @@ export function Login() {
     }
   }
   return (
-    <main className="center-page">
+    <main className="center-page login">
+      <h1 className="welcome">
+        <span lang="vi">Xin chào</span> <strong>Restaurant</strong>
+      </h1>
       <form className="card stack" onSubmit={submit}>
-        <h1>Sign in</h1>
+        <h2>Sign in</h2>
         <Field label="Username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus />
         <Field label="Password" name="password" type="password" autoComplete="current-password" required />
         <ErrorNote>{error}</ErrorNote>
