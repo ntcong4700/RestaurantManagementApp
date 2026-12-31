@@ -98,5 +98,5 @@ và pool bị đóng. CI cấp PostgreSQL 17 riêng; local không có
 ## Giới hạn
 
 - Auth/staff/menu/dining/order/close/payment/refund/report đã có ở phần 04–11.
-- Chưa build container image, tự deploy hoặc chứng minh tuân thủ POS/thuế Đức.
+- Container/E2E/restore có ở phần 12; chưa deploy hoặc chứng minh tuân thủ POS/thuế Đức.
 - Health endpoints public không thay thế giám sát, backup/restore và phân quyền DB.

@@ -16,6 +16,7 @@ tại, không phải danh sách tính năng dự kiến trong [`plan.md`](../pla
 | 09 — Payment/split | [09-payment-split.md](09-payment-split.md) | Đã triển khai |
 | 10 — Refund lifecycle | [10-refund-lifecycle.md](10-refund-lifecycle.md) | Đã triển khai |
 | 11 — Revenue reports | [11-revenue-reports.md](11-revenue-reports.md) | Đã triển khai |
+| 12 — Release readiness/E2E/image/restore | [12-release-readiness.md](12-release-readiness.md) | Đã kiểm thử; chờ duyệt release |
 
 Mỗi chức năng mới dùng branch riêng từ `dev`, có test và tài liệu tương ứng.
 Chỉ cập nhật mục “đã triển khai” sau khi kiểm thử phần đó. `main` chỉ nhận

@@ -175,4 +175,4 @@ CI chạy Go tests; binary/PTY smoke là kiểm tra local bổ sung.
 Files: `backend/internal/payments/{domain,application,adapters/postgres}/refund*.go`,
 `backend/internal/transport/http/refunds*.go`, `backend/migrations/00008_refunds.sql`.
 Báo cáo root-only Europe/Berlin/DST/gross/refunds/net đã có ở phần 11.
-Tiếp theo là E2E, image, backup/restore và chuẩn bị release.
+E2E/image/backup/restore có ở phần 12; release chờ user duyệt.
