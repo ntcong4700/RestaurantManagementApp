@@ -228,7 +228,7 @@ func (s *Store) OpenSession(ctx context.Context, actor auth.Actor, tableID strin
 		if err != nil {
 			return err
 		}
-		if err := loadOrder(ctx, tx, &session, false); err != nil {
+		if err := LoadOrder(ctx, tx, &session, false); err != nil {
 			return err
 		}
 		return audit(ctx, tx, actor.UserID, "dining.session_opened", "dining_session", id, now)
@@ -240,11 +240,11 @@ func (s *Store) GetSession(ctx context.Context, actor auth.Actor, id string, now
 	var session domain.Session
 	err := s.transaction(ctx, actor, now, false, false, func(tx pgx.Tx) error {
 		var err error
-		session, err = lockDiningSession(ctx, tx, id, false)
+		session, err = LockSession(ctx, tx, id, false)
 		if err != nil {
 			return err
 		}
-		return loadOrder(ctx, tx, &session, false)
+		return LoadOrder(ctx, tx, &session, false)
 	})
 	return session, err
 }

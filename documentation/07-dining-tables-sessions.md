@@ -7,13 +7,13 @@ bàn, mở phiên phục vụ và xem metadata phiên. Availability của bàn s
 phiên đang mở; mỗi bàn có tối đa một phiên mở, được DB bảo vệ.
 
 Order, số tiền còn lại và đóng phiên có điều kiện đã bổ sung ở
-[phần 08](08-order-lifecycle.md). Chưa có API thanh toán.
+[phần 08](08-order-lifecycle.md); payment/split ở [phần 09](09-payment-split.md).
 Không dùng bản hiện tại để vận hành bán hàng thật.
 
 ## Chạy và nâng cấp
 
 Export environment như README, chạy `make migrate-up`, kiểm tra status rồi
-`make run`. Binary hiện tại yêu cầu schema versions `[1, 2, 3, 4, 5, 6]`.
+`make run`. Binary hiện tại yêu cầu schema versions `[1, 2, 3, 4, 5, 6, 7]`.
 
 Migration `00005_dining.sql` thêm `restaurant_tables`, `dining_sessions`, indexes
 và triggers giữ invariant/lịch sử. Không reset user, revoke auth sessions hoặc
@@ -195,5 +195,5 @@ CI chạy Go tests; binary/PTY smoke là kiểm tra local bổ sung.
 
 ## Phần tiếp theo
 
-Order/close đã có ở phần 08; tiếp theo là split/payment, refund và report theo plan.
+Order/close đã có ở phần 08, payment/split ở phần 09; tiếp theo là refund và report theo plan.
 Chưa có frontend hoặc bản release dùng để bán hàng.

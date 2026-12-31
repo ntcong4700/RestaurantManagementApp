@@ -6,7 +6,8 @@ Root/staff đã hoàn thành đổi password tạm được thêm món và đọ
 Chỉ root hủy phần chưa thanh toán, có lý do và actor. Root/staff đóng phiên
 explicit khi không còn đơn vị chưa giải quyết; không tự đóng sau hủy/thanh toán.
 
-**Chưa có API payment/split, refund, idempotency hoặc báo cáo.** Migration tạo
+Payment/split và idempotency đã có ở [phần 09](09-payment-split.md).
+Chưa có refund hoặc báo cáo. Migration 6 tạo
 ledger nền `payments`/`payment_allocations` để tính paid quantities và kiểm thử
 invariant trên dữ liệu thật; tạo schema không có nghĩa tính năng thanh toán đã xong.
 Không chèn payment hoặc đóng phiên qua SQL trên DB vận hành. Chưa dùng để bán hàng.
@@ -14,7 +15,7 @@ Không chèn payment hoặc đóng phiên qua SQL trên DB vận hành. Chưa d�
 ## Chạy và nâng cấp
 
 Theo README: export environment, `make migrate-up`, `make migrate-status`, `make run`.
-Binary yêu cầu versions `[1, 2, 3, 4, 5, 6]`; không auto-migrate khi startup.
+Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7]`; không auto-migrate khi startup.
 Migration `00006_orders.sql` giữ nguyên users/auth/menu/bàn/phiên cũ.
 Phiên cũ chưa có món đọc thành `items: []`, totals 0, `payment_status: unpaid`.
 
@@ -97,12 +98,12 @@ Add/cancel/open chưa có idempotency. Timeout sau commit có thể đã ghi th�
 Thứ tự: auth user → auth session → table → dining session → order items theo ID
 → menu item → category (nếu thêm). Order mutations giữ table/session `FOR UPDATE`,
 đọc detail dùng `FOR SHARE`. Sau khi chờ lock, quantities/allocations được đọc bằng
-statement mới. Payment writer tương lai phải dùng cùng thứ tự, không commit payment
+statement mới. Payment writer phần 09 dùng cùng thứ tự, không commit payment
 và allocations thành các transaction độc lập.
 
 Ledger hiện chỉ có successful manual records, không có trạng thái pending hay job ngoài
 transaction. Lock serialization ngăn close trong khi settlement transaction đang ghi;
-API payment/idempotency sẽ được hoàn thiện ở branch riêng.
+API payment/idempotency đã bổ sung ở phần 09.
 
 DB bảo vệ snapshots/identity/history, qty bounds, EUR, multiplication bounds, active
 menu khi insert, closed-session writes, allocation price/session/remaining limits và
@@ -140,10 +141,10 @@ Settlement SQL chỉ dùng fixture trong schema PostgreSQL test cách ly; không
 
 Đã smoke-test local với binary thật và PostgreSQL test riêng: migration 6, bootstrap
 root qua PTY kín, staff onboarding, lookup số/ID, snapshot sau sửa menu, totals,
-cancel RBAC/limits, close/reopen, inactive rejection và xác nhận chưa mount payment API.
+cancel RBAC/limits, close/reopen, inactive rejection và xác nhận khi đó chưa mount payment API.
 SIGTERM sạch; logs không chứa password/token. CI chạy Go tests; binary/PTY smoke là
 kiểm tra local bổ sung.
 
 Files: `backend/internal/dining/{domain,application,adapters/postgres}/order*.go`,
 `backend/internal/transport/http/orders*.go`, `backend/migrations/00006_orders.sql`.
-Tiếp theo: API payment/split, idempotency và các race tests thanh toán đầy đủ.
+Payment/split và race tests đã có ở phần 09; tiếp theo là refund và báo cáo.

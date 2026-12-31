@@ -318,6 +318,70 @@ func TestOrderMigrationPreservesDiningMenuAndAuth(t *testing.T) {
 	check()
 }
 
+func TestPaymentMigrationPreservesOrderAndLedger(t *testing.T) {
+	pool, dsn := testutil.Postgres(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	runner, err := New(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runner.Close()
+	if _, err := runner.provider.UpTo(ctx, 6); err != nil {
+		t.Fatal(err)
+	}
+	userID, tableID, sessionID, categoryID, itemID, lineID, paymentID := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	for _, query := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO users (id,username,password_hash,role) VALUES ($1,'existing_staff','existing-hash','staff')`, []any{userID}},
+		{`INSERT INTO menu_categories (id,name) VALUES ($1,'Food')`, []any{categoryID}},
+		{`INSERT INTO menu_items (id,category_id,menu_number,name,price_cents) VALUES ($1,$2,'01','Existing',1299)`, []any{itemID, categoryID}},
+		{`INSERT INTO restaurant_tables (id,number) VALUES ($1,'T1')`, []any{tableID}},
+		{`INSERT INTO dining_sessions (id,table_id,opened_by) VALUES ($1,$2,$3)`, []any{sessionID, tableID, userID}},
+		{`INSERT INTO order_items (id,session_id,menu_item_id,menu_number_snapshot,name_snapshot,unit_price_cents,currency,ordered_qty,created_by)
+			VALUES ($1,$2,$3,'01','Existing',1299,'EUR',3,$4)`, []any{lineID, sessionID, itemID, userID}},
+		{`INSERT INTO payments (id,session_id,collected_by,method,amount_cents) VALUES ($1,$2,$3,'cash',1299)`, []any{paymentID, sessionID, userID}},
+		{`INSERT INTO payment_allocations (id,payment_id,order_item_id,quantity,unit_price_cents,amount_cents) VALUES ($1,$2,$3,1,1299,1299)`, []any{uuid.NewString(), paymentID, lineID}},
+	} {
+		if _, err := tx.Exec(ctx, query.sql, query.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check := func() {
+		t.Helper()
+		var count int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM payments p JOIN payment_allocations a ON a.payment_id=p.id
+			JOIN order_items o ON o.id=a.order_item_id JOIN dining_sessions d ON d.id=o.session_id
+			JOIN users u ON u.id=p.collected_by
+			WHERE p.id=$1 AND p.amount_cents=1299 AND a.quantity=1 AND o.ordered_qty=3
+			AND o.unit_price_cents=1299 AND d.status='open' AND u.password_hash='existing-hash'`, paymentID).Scan(&count); err != nil || count != 1 {
+			t.Fatal("payment idempotency migration changed existing order/ledger/auth data")
+		}
+	}
+	if err := runner.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	if err := runner.Down(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	if err := runner.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check()
+}
+
 func TestFailedMigrationRollsBack(t *testing.T) {
 	pool, dsn := testutil.Postgres(t)
 	files := fstest.MapFS{}

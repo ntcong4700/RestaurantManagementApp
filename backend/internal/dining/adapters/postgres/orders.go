@@ -11,7 +11,9 @@ import (
 	"restaurant-management-app/internal/dining/domain"
 )
 
-func lockDiningSession(ctx context.Context, tx pgx.Tx, id string, exclusive bool) (domain.Session, error) {
+// LockSession acquires table then session locks. All settlement writers must
+// use this protocol before reading quantities or locking order items.
+func LockSession(ctx context.Context, tx pgx.Tx, id string, exclusive bool) (domain.Session, error) {
 	var tableID string
 	if err := tx.QueryRow(ctx, "SELECT table_id FROM dining_sessions WHERE id=$1", id).Scan(&tableID); err != nil {
 		return domain.Session{}, databaseError(err)
@@ -27,7 +29,9 @@ func lockDiningSession(ctx context.Context, tx pgx.Tx, id string, exclusive bool
 	return readSession(tx.QueryRow(ctx, sessionSelect+lock+" OF d", id))
 }
 
-func loadOrder(ctx context.Context, tx pgx.Tx, session *domain.Session, lock bool) error {
+// LoadOrder reads quantities in a fresh statement after LockSession; lock=true
+// locks existing items in ID order first. Shared with the payment SQL adapter.
+func LoadOrder(ctx context.Context, tx pgx.Tx, session *domain.Session, lock bool) error {
 	if lock {
 		rows, err := tx.Query(ctx, "SELECT id FROM order_items WHERE session_id=$1 ORDER BY id FOR UPDATE", session.ID)
 		if err != nil {
@@ -81,14 +85,14 @@ func (s *Store) AddItem(ctx context.Context, actor auth.Actor, sessionID string,
 		if err != nil {
 			return err
 		}
-		session, err := lockDiningSession(ctx, tx, sessionID, true)
+		session, err := LockSession(ctx, tx, sessionID, true)
 		if err != nil {
 			return err
 		}
 		if session.Status != "open" {
 			return domain.ErrConflict
 		}
-		if err := loadOrder(ctx, tx, &session, true); err != nil {
+		if err := LoadOrder(ctx, tx, &session, true); err != nil {
 			return err
 		}
 		if len(session.Items) >= domain.MaxSessionItems || (session.Totals.PaidQty > 0 && session.Totals.RemainingQty == 0) {
@@ -132,14 +136,14 @@ func (s *Store) AddItem(ctx context.Context, actor auth.Actor, sessionID string,
 func (s *Store) CancelItem(ctx context.Context, actor auth.Actor, sessionID, itemID string, input domain.CancelInput, now time.Time) (domain.CancellationResult, error) {
 	var result domain.CancellationResult
 	err := s.transaction(ctx, actor, now, true, false, func(tx pgx.Tx) error {
-		session, err := lockDiningSession(ctx, tx, sessionID, true)
+		session, err := LockSession(ctx, tx, sessionID, true)
 		if err != nil {
 			return err
 		}
 		if session.Status != "open" {
 			return domain.ErrConflict
 		}
-		if err := loadOrder(ctx, tx, &session, true); err != nil {
+		if err := LoadOrder(ctx, tx, &session, true); err != nil {
 			return err
 		}
 		var item *domain.OrderItem
@@ -175,14 +179,14 @@ func (s *Store) CloseSession(ctx context.Context, actor auth.Actor, sessionID st
 	var session domain.Session
 	err := s.transaction(ctx, actor, now, false, false, func(tx pgx.Tx) error {
 		var err error
-		session, err = lockDiningSession(ctx, tx, sessionID, true)
+		session, err = LockSession(ctx, tx, sessionID, true)
 		if err != nil {
 			return err
 		}
 		if session.Status != "open" {
 			return domain.ErrConflict
 		}
-		if err := loadOrder(ctx, tx, &session, true); err != nil {
+		if err := LoadOrder(ctx, tx, &session, true); err != nil {
 			return err
 		}
 		if session.Totals.RemainingQty != 0 {
