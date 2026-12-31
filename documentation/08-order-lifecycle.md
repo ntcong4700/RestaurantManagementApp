@@ -27,7 +27,8 @@ Không rollback production khi chưa review/backup; không dùng binary mới v�
 
 Prefix `/api/v1`, bearer access token, JSON tối đa 8 KiB. Guard chạy trước validation;
 field lạ, null sai kiểu hoặc JSON không nguyên vẹn bị từ chối. Response có request ID
-và `Cache-Control: no-store`. Hợp đồng: [OpenAPI](../backend/api/openapi.yaml).
+và `Cache-Control: no-store`. Routes:
+[`backend/internal/transport/http/dining.go`](../backend/internal/transport/http/dining.go).
 
 | Method | Endpoint | Quyền | Thành công |
 |---|---|---|---|

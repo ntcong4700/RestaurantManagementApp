@@ -32,7 +32,7 @@ Không tự rollback production. Không sửa migrations 1–6 đã phát hành.
 Prefix `/api/v1`; bearer token, guard trước key/body/ID/query validation, timeout 10 giây.
 JSON tối đa 8 KiB, `Content-Type: application/json`, từ chối field lạ cả trong selection.
 Mọi response có `X-Request-ID` và `Cache-Control: no-store`; không dùng cookies.
-Hợp đồng: [OpenAPI](../backend/api/openapi.yaml), version 0.8.0.
+Routes: [`backend/internal/transport/http/payments.go`](../backend/internal/transport/http/payments.go).
 
 ### POST `/sessions/{id}/payments`
 

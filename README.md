@@ -141,8 +141,19 @@ shell/source/secrets. Compose app/migrate/admin, safe dev seed, encrypted backup
 empty-target restore, token revocation và release gates:
 [documentation/12-release-readiness.md](documentation/12-release-readiness.md).
 
-API hiện tại: [`backend/api/openapi.yaml`](backend/api/openapi.yaml).
-Các API nghiệp vụ sẽ được bổ sung hợp đồng trước khi implement từng chức năng.
+Endpoint khai báo bằng Go route (chi) trong `backend/internal/transport/http/`, prefix `/api/v1`:
+
+| File | Endpoint |
+|---|---|
+| [`router.go`](backend/internal/transport/http/router.go) | `/health/live`, `/health/ready` |
+| [`auth.go`](backend/internal/transport/http/auth.go) | `/auth/*` |
+| [`staff.go`](backend/internal/transport/http/staff.go) | `/users` |
+| [`menu.go`](backend/internal/transport/http/menu.go) | `/menu/categories`, `/menu/items` |
+| [`dining.go`](backend/internal/transport/http/dining.go) | `/tables`, `/sessions`, món và đóng bàn |
+| [`payments.go`](backend/internal/transport/http/payments.go) | Thanh toán và refund |
+| [`reports.go`](backend/internal/transport/http/reports.go) | `/reports/revenue/daily` |
+
+Request/response và ví dụ từng chức năng: [`documentation/`](documentation/README.md).
 `make db-down` dừng PostgreSQL nhưng giữ named volume.
 
 ## Migrations
@@ -276,7 +287,7 @@ cần review/maintenance khi deploy. Hợp đồng, DST và ví dụ curl:
 ## Quy trình Git
 
 1. Tạo `feat/<chuc-nang>` hoặc `fix/<loi>` từ `dev`; mỗi chức năng một branch.
-2. Viết test, implement, cập nhật OpenAPI/README, chạy các kiểm tra.
+2. Viết test, implement, cập nhật README/`documentation/`, chạy các kiểm tra.
 3. Commit và push feature branch, merge `--no-ff` vào `dev`, push `dev`.
 4. Người dùng kiểm tra `dev`; chỉ merge `dev` vào `main` khi người dùng duyệt release.
 

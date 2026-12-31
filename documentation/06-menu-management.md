@@ -24,8 +24,8 @@ mặc định, không thay đổi tài khoản hoặc thu hồi phiên auth khi 
 
 ## API
 
-Prefix `/api/v1`; bearer access token bắt buộc. Hợp đồng:
-[`backend/api/openapi.yaml`](../backend/api/openapi.yaml).
+Prefix `/api/v1`; bearer access token bắt buộc. Routes:
+[`backend/internal/transport/http/menu.go`](../backend/internal/transport/http/menu.go).
 
 | Method | Endpoint | Quyền | Thành công |
 |---|---|---|---|

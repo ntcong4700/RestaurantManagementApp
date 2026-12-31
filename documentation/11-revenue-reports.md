@@ -44,7 +44,7 @@ Không cần timezone mặc định của process/DB là Berlin.
 Bearer token của root đã hoàn thành đổi password tạm. Guard chạy trước query/date
 validation; application và SQL adapter cũng enforce root. Timeout 10 giây.
 Response có `X-Request-ID`, `Cache-Control: no-store`; không dùng idempotency/cache.
-[OpenAPI](../backend/api/openapi.yaml), version 0.10.0, là hợp đồng chi tiết.
+Route: [`backend/internal/transport/http/reports.go`](../backend/internal/transport/http/reports.go).
 
 | Query | Quy tắc |
 |---|---|

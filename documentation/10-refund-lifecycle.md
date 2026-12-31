@@ -37,7 +37,7 @@ Prefix `/api/v1`; bearer token, root đã đổi password tạm. Guard chạy tr
 ID/key/body/query validation; application và SQL adapter cũng kiểm tra quyền.
 Timeout 10 giây, JSON tối đa 8 KiB, `Content-Type: application/json`.
 Response có `X-Request-ID` và `Cache-Control: no-store`.
-[OpenAPI](../backend/api/openapi.yaml), version 0.9.0, là hợp đồng chi tiết.
+Routes: [`backend/internal/transport/http/payments.go`](../backend/internal/transport/http/payments.go).
 
 ### POST `/payments/{id}/refunds`
 

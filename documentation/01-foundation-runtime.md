@@ -4,7 +4,7 @@
 
 Khởi tạo entrypoint backend mới theo `net/http` + chi, PostgreSQL/pgx, environment
 config, JSON structured logging, request ID, health endpoints và graceful shutdown.
-Có Docker Compose cho DB local, Makefile, OpenAPI và GitHub Actions.
+Có Docker Compose cho DB local, Makefile và GitHub Actions.
 
 Chưa có frontend; auth, staff và menu API đã bổ sung ở
 [phần 04](04-auth-sessions.md), [phần 05](05-staff-management.md) và
@@ -28,7 +28,6 @@ Báo cáo root-only có ở [phần 11](11-revenue-reports.md).
 | `backend/internal/platform/postgres/` | Connection pool và schema readiness |
 | `backend/internal/platform/httpserver/` | HTTP timeout và shutdown |
 | `backend/internal/transport/http/` | Router, middleware và JSON response |
-| `backend/api/openapi.yaml` | Hợp đồng health, auth, staff, menu và dining endpoints |
 | `compose.yaml` | PostgreSQL 17 local, loopback port và named volume |
 | `.github/workflows/backend.yml` | Build, vet, format, race/integration tests |
 
@@ -67,7 +66,7 @@ trả `503`; phải phối hợp phiên bản binary/schema khi deploy hoặc ro
 Mỗi response có `X-Request-ID` UUID do server tạo; không tin ID client gửi.
 Lỗi JSON gồm `error.code`, `error.message`, `request_id`. Không trả lỗi DB gốc,
 stack trace hoặc panic value. Endpoint không tồn tại trả `404`; sai method
-trả `405`. Chi tiết schema nằm trong OpenAPI.
+trả `405`.
 
 Access log chỉ ghi method, route pattern, status, duration và request ID.
 Không ghi query string, authorization, body hoặc chuỗi kết nối.

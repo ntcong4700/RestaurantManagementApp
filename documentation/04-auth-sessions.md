@@ -29,8 +29,8 @@ Không đưa password/token thật vào URL, shell history, tài liệu, log ho�
 
 ## API
 
-Prefix `/api/v1`. Xem request/response/errors đầy đủ tại
-[`backend/api/openapi.yaml`](../backend/api/openapi.yaml).
+Prefix `/api/v1`. Routes và request/response:
+[`backend/internal/transport/http/auth.go`](../backend/internal/transport/http/auth.go).
 
 | Method | Endpoint | Xác thực | Kết quả thành công |
 |---|---|---|---|
