@@ -14,18 +14,18 @@ export function StaffPage() {
   const close = () => setDialog(null)
   return (
     <>
-      <div className="page-head"><h1>Nhân viên</h1><Button tone="primary" onClick={() => setDialog({ kind: 'create' })}>Thêm nhân viên</Button></div>
+      <div className="page-head"><h1>Staff</h1><Button tone="primary" onClick={() => setDialog({ kind: 'create' })}>Add staff</Button></div>
       {query.isPending && <Loading />}
       {query.isError && <LoadError message={describe(query.error)} retry={() => void query.refetch()} />}
-      {query.data?.length === 0 && <p className="empty">Chưa có nhân viên nào.</p>}
+      {query.data?.length === 0 && <p className="empty">There are no staff accounts yet.</p>}
       <ul className="rows">
         {query.data?.map((staff) => (
           <li key={staff.id} className={staff.status === 'active' ? '' : 'inactive'}>
             <strong>{staff.username}</strong>
-            <span>{staff.status === 'disabled' ? 'Đã khóa' : staff.must_change_password ? 'Chờ đổi mật khẩu' : 'Đang hoạt động'}</span>
-            <Button onClick={() => setDialog({ kind: 'reset', staff })} aria-label={`Đặt lại mật khẩu ${staff.username}`}>Đặt lại mật khẩu</Button>
-            <Button onClick={() => setDialog({ kind: 'status', staff })} aria-label={`${staff.status === 'active' ? 'Khóa' : 'Mở khóa'} ${staff.username}`}>
-              {staff.status === 'active' ? 'Khóa' : 'Mở khóa'}
+            <span>{staff.status === 'disabled' ? 'Disabled' : staff.must_change_password ? 'Must change password' : 'Active'}</span>
+            <Button onClick={() => setDialog({ kind: 'reset', staff })} aria-label={`Reset password for ${staff.username}`}>Reset password</Button>
+            <Button onClick={() => setDialog({ kind: 'status', staff })} aria-label={`${staff.status === 'active' ? 'Disable' : 'Enable'} ${staff.username}`}>
+              {staff.status === 'active' ? 'Disable' : 'Enable'}
             </Button>
           </li>
         ))}
@@ -46,25 +46,25 @@ function PasswordForm({ staff, onClose }: { staff: Staff | null; onClose: () => 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const username = staff?.username ?? String(new FormData(event.currentTarget).get('username')).trim()
-    if (!passwordOk(password)) return setError('Mật khẩu tạm cần từ 12 đến 128 ký tự.')
+    if (!passwordOk(password)) return setError('The temporary password must be 12 to 128 characters long.')
     setBusy(true)
     setError('')
     try {
       await api(staff ? `/users/${staff.id}/reset-password` : '/users', { method: 'POST', body: staff ? { password } : { username, password } })
       setDone(username)
     } catch (failure) {
-      setError(describe(failure, { 409: 'Tên đăng nhập này đã có người dùng.' }))
+      setError(describe(failure, { 409: 'That username is already taken.' }))
     }
     setBusy(false)
     void client.invalidateQueries({ queryKey: ['staff'] })
   }
-  const title = staff ? `Đặt lại mật khẩu ${staff.username}` : 'Thêm nhân viên'
+  const title = staff ? `Reset password for ${staff.username}` : 'Add staff'
   if (done) {
     return (
-      <Modal title="Đưa thông tin này cho nhân viên" onClose={onClose} locked>
-        <dl className="credentials"><dt>Tên đăng nhập</dt><dd>{done}</dd><dt>Mật khẩu tạm</dt><dd>{password}</dd></dl>
-        <p className="muted">Mật khẩu không xem lại được sau khi đóng. Nhân viên phải đổi mật khẩu ở lần đăng nhập đầu.</p>
-        <div className="actions"><Button tone="primary" onClick={onClose}>Đã ghi lại</Button></div>
+      <Modal title="Give these details to the staff member" onClose={onClose} locked>
+        <dl className="credentials"><dt>Username</dt><dd>{done}</dd><dt>Temporary password</dt><dd>{password}</dd></dl>
+        <p className="muted">You cannot see this password again after closing. They must change it when they first sign in.</p>
+        <div className="actions"><Button tone="primary" onClick={onClose}>I have noted it</Button></div>
       </Modal>
     )
   }
@@ -72,16 +72,16 @@ function PasswordForm({ staff, onClose }: { staff: Staff | null; onClose: () => 
     <Modal title={title} onClose={onClose} locked={busy}>
       <form className="stack" onSubmit={submit}>
         {!staff && (
-          <Field label="Tên đăng nhập" name="username" autoComplete="off" autoCapitalize="none" spellCheck={false} minLength={3} maxLength={64}
-            pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{2,63}" title="3–64 ký tự: chữ không dấu, số, dấu chấm, gạch dưới, gạch ngang"
-            hint="Chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang" required />
+          <Field label="Username" name="username" autoComplete="off" autoCapitalize="none" spellCheck={false} minLength={3} maxLength={64}
+            pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{2,63}" title="3–64 characters: unaccented letters, digits, dots, underscores or hyphens"
+            hint="Unaccented letters, digits, dots, underscores or hyphens" required />
         )}
-        <Field label="Mật khẩu tạm" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="off" spellCheck={false} hint="Ít nhất 12 ký tự" required />
-        {staff && <p className="muted">{staff.username} sẽ bị đăng xuất khỏi mọi thiết bị.</p>}
+        <Field label="Temporary password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="off" spellCheck={false} hint="At least 12 characters" required />
+        {staff && <p className="muted">{staff.username} will be signed out on every device.</p>}
         <ErrorNote>{error}</ErrorNote>
         <div className="actions">
-          <Button onClick={onClose} disabled={busy}>Hủy</Button>
-          <Button tone="primary" type="submit" busy={busy}>{staff ? 'Đặt lại mật khẩu' : 'Thêm nhân viên'}</Button>
+          <Button onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button tone="primary" type="submit" busy={busy}>{staff ? 'Reset password' : 'Add staff'}</Button>
         </div>
       </form>
     </Modal>
@@ -99,7 +99,7 @@ function StatusDialog({ staff, onClose }: { staff: Staff; onClose: () => void })
     setError('')
     try {
       await patch(`/users/${staff.id}/status`, { status: disabling ? 'disabled' : 'active' })
-      toast(disabling ? `Đã khóa ${staff.username}.` : `Đã mở khóa ${staff.username}.`)
+      toast(disabling ? `${staff.username} disabled.` : `${staff.username} enabled.`)
       onClose()
     } catch (failure) {
       setError(describe(failure))
@@ -108,12 +108,12 @@ function StatusDialog({ staff, onClose }: { staff: Staff; onClose: () => void })
     void client.invalidateQueries({ queryKey: ['staff'] })
   }
   return (
-    <Modal title={`${disabling ? 'Khóa' : 'Mở khóa'} ${staff.username}?`} onClose={onClose} locked={busy}>
-      <p>{disabling ? 'Nhân viên bị đăng xuất ngay và không đăng nhập lại được. Lịch sử thu tiền vẫn giữ nguyên.' : 'Nhân viên có thể đăng nhập lại bằng mật khẩu hiện có.'}</p>
+    <Modal title={`${disabling ? 'Disable' : 'Enable'} ${staff.username}?`} onClose={onClose} locked={busy}>
+      <p>{disabling ? 'They are signed out immediately and cannot sign in again. Their payment history is kept.' : 'They can sign in again with their existing password.'}</p>
       <ErrorNote>{error}</ErrorNote>
       <div className="actions">
-        <Button onClick={onClose} disabled={busy}>Hủy</Button>
-        <Button tone={disabling ? 'danger' : 'primary'} onClick={submit} busy={busy}>{disabling ? 'Khóa' : 'Mở khóa'}</Button>
+        <Button onClick={onClose} disabled={busy}>Cancel</Button>
+        <Button tone={disabling ? 'danger' : 'primary'} onClick={submit} busy={busy}>{disabling ? 'Disable' : 'Enable'}</Button>
       </div>
     </Modal>
   )

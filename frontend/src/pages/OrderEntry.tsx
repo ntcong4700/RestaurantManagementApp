@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { ApiError, fetchAll } from '../api'
 import { addToDraft, editDraft, sendDraft, useDraft, type DraftLine } from '../draft'
 import { describe } from '../errors'
-import { fold, money } from '../format'
+import { count, fold, money } from '../format'
 import type { MenuItem } from '../types'
 import { Button, ErrorNote, LoadError, Loading, Stepper, useToast } from '../ui'
 
@@ -17,7 +17,7 @@ export function OrderEntry({ sessionId, onChanged }: { sessionId: string; onChan
 
   const items = menu.data ?? []
   const categories = [...new Map(items.map((item) => [item.category.id, item.category.name]))]
-    .toSorted((a, b) => a[1].localeCompare(b[1], 'vi'))
+    .toSorted((a, b) => a[1].localeCompare(b[1], 'en'))
   const needle = fold(search.trim())
   const exact = items.find((item) => fold(item.menu_number) === needle)
   const shown = items
@@ -34,7 +34,7 @@ export function OrderEntry({ sessionId, onChanged }: { sessionId: string; onChan
     event.preventDefault()
     if (busy) return
     const match = exact ?? (needle && shown.length === 1 ? shown[0] : undefined)
-    if (!match) return setError(needle ? 'Chưa xác định được món. Nhập đúng số món hoặc chọn trong danh sách.' : '')
+    if (!match) return setError(needle ? 'No single match. Enter the exact item number or choose from the list.' : '')
     add(match)
     setSearch('')
   }
@@ -45,38 +45,38 @@ export function OrderEntry({ sessionId, onChanged }: { sessionId: string; onChan
     if (failed) {
       const unclear = !(failure instanceof ApiError) || failure.unknownOutcome
       setError(unclear
-        ? `Mất kết nối khi gửi “${failed.name}”. Món này có thể đã vào hóa đơn.`
-        : `Chưa gửi được “${failed.name}”. ${describe(failure, {
-            404: 'Món không còn tồn tại.',
-            409: 'Món vừa ngừng bán, hoặc bàn đã thanh toán hết hay đã đóng.',
+        ? `Connection lost while sending “${failed.name}”. It may already be on the bill.`
+        : `Could not send “${failed.name}”. ${describe(failure, {
+            404: 'The item no longer exists.',
+            409: 'The item was just taken off sale, or the table is fully paid or closed.',
           })}`)
       if (!unclear) void menu.refetch()
     }
-    if (sent) toast(`Đã gửi ${sent} món.`)
+    if (sent) toast(`${count(sent, 'item')} sent.`)
     await onChanged().catch(() => {})
   }
 
   const quantity = draft.reduce((sum, line) => sum + line.quantity, 0)
   const unsure = !busy && draft.some((line) => line.unsure)
   return (
-    <section className="order-entry" aria-label="Gọi món">
+    <section className="order-entry" aria-label="Order">
       <form onSubmit={submitSearch} role="search">
         <input
-          type="search" className="search" aria-label="Tìm món theo số hoặc tên" placeholder="Số món hoặc tên, Enter để thêm"
+          type="search" className="search" aria-label="Find an item by number or name" placeholder="Item number or name, Enter to add"
           value={search} onChange={(event) => { setSearch(event.target.value); setError('') }} enterKeyHint="done"
         />
       </form>
       {!needle && categories.length > 1 && (
-        <div className="chips" role="group" aria-label="Danh mục">
-          <button type="button" className="chip" aria-pressed={!category} onClick={() => setCategory('')}>Tất cả</button>
+        <div className="chips" role="group" aria-label="Categories">
+          <button type="button" className="chip" aria-pressed={!category} onClick={() => setCategory('')}>All</button>
           {categories.map(([id, name]) => (
             <button key={id} type="button" className="chip" aria-pressed={category === id} onClick={() => setCategory(id)}>{name}</button>
           ))}
         </div>
       )}
-      {menu.isPending && <Loading label="Đang tải thực đơn…" />}
+      {menu.isPending && <Loading label="Loading menu…" />}
       {menu.isError && !menu.data && <LoadError message={describe(menu.error)} retry={() => void menu.refetch()} />}
-      {menu.data && shown.length === 0 && <p className="empty">{needle ? `Không có món nào khớp “${search.trim()}”.` : 'Thực đơn chưa có món nào.'}</p>}
+      {menu.data && shown.length === 0 && <p className="empty">{needle ? `No items match “${search.trim()}”.` : 'The menu has no items yet.'}</p>}
       <ul className="menu-grid">
         {shown.map((item) => (
           <li key={item.id}>
@@ -91,15 +91,15 @@ export function OrderEntry({ sessionId, onChanged }: { sessionId: string; onChan
       {(draft.length > 0 || error) && (
         <div className="draft">
           <ErrorNote>{error}</ErrorNote>
-          {draft.length > 0 && <h3>Chưa gửi</h3>}
+          {draft.length > 0 && <h3>Not sent yet</h3>}
           <ul>
             {draft.map((line, index) => (
               <li key={`${line.id}-${index}`}>
                 <span><strong>{line.name}</strong> <small>{money(line.price * line.quantity)}</small></span>
                 {line.unsure && !busy ? (
                   <span className="actions">
-                    <Button onClick={() => replace(line, null)}>Đã có, bỏ dòng này</Button>
-                    <Button onClick={() => replace(line, { ...line, unsure: false })}>Chưa có, giữ lại</Button>
+                    <Button onClick={() => replace(line, null)}>On the bill, remove this</Button>
+                    <Button onClick={() => replace(line, { ...line, unsure: false })}>Not there, keep it</Button>
                   </span>
                 ) : (
                   <fieldset disabled={busy}>
@@ -109,8 +109,8 @@ export function OrderEntry({ sessionId, onChanged }: { sessionId: string; onChan
               </li>
             ))}
           </ul>
-          {unsure && <p className="muted">Kiểm tra hóa đơn, rồi chọn cho dòng chưa rõ trước khi gửi tiếp.</p>}
-          {draft.length > 0 && <Button tone="primary" className="wide" onClick={send} busy={busy} disabled={unsure}>Gửi {quantity} món</Button>}
+          {unsure && <p className="muted">Check the bill, then resolve the unclear line before sending more.</p>}
+          {draft.length > 0 && <Button tone="primary" className="wide" onClick={send} busy={busy} disabled={unsure}>Send {count(quantity, 'item')}</Button>}
         </div>
       )}
     </section>

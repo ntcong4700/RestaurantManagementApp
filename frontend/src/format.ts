@@ -1,4 +1,4 @@
-const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' })
+const euro = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' })
 export const money = (cents: number) => euro.format(cents / 100)
 
 /** Parses "12", "12,5" or "12.50" to cents without floating point. Null if invalid. */
@@ -8,13 +8,14 @@ export function parseMoney(input: string): number | null {
   return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'))
 }
 export const moneyInput = (cents: number) =>
-  `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, '0')}`
+  `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`
 
 const zone = 'Europe/Berlin' // business timezone of the backend reports
-const timeFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: zone, hour: '2-digit', minute: '2-digit' })
-const dateTimeFormat = new Intl.DateTimeFormat('vi-VN', {
+const timeFormat = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit' })
+const dateTimeFormat = new Intl.DateTimeFormat('en-GB', {
   timeZone: zone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
 })
+export const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
 export const time = (iso: string) => timeFormat.format(new Date(iso))
 export const dateTime = (iso: string) => dateTimeFormat.format(new Date(iso))
 
@@ -28,14 +29,15 @@ export function addDays(date: string, days: number) {
 }
 export const daysInclusive = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1
-export const shortDate = (date: string) => `${date.slice(8, 10)}.${date.slice(5, 7)}.`
+const dayFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' })
+export const shortDate = (date: string) => dayFormat.format(new Date(`${date}T00:00:00Z`))
 
 /** Search text without case or Vietnamese diacritics: "Phở Đặc" -> "pho dac". */
 export const fold = (text: string) =>
   text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd')
 
-/** Tables may already be named "Bàn 2"; do not say "Bàn Bàn 2". */
-export const tableName = (number: string) => (/^ban(\s|\d|$)/.test(fold(number)) ? number : `Bàn ${number}`)
+/** Tables may already be named "Table 2" or "Bàn 2"; do not say "Table Table 2". */
+export const tableName = (number: string) => (/^(table|ban)(\s|\d|$)/.test(fold(number)) ? number : `Table ${number}`)
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'
 // crypto.randomUUID only exists on HTTPS/localhost; tablets on a LAN need this.

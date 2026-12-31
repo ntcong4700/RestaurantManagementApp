@@ -27,7 +27,7 @@ export function Field({ label, hint, ...rest }: InputHTMLAttributes<HTMLInputEle
 export const ErrorNote = ({ children }: { children?: ReactNode }) =>
   children ? <p className="note note-error" role="alert">{children}</p> : null
 
-export function Loading({ label = 'Đang tải…' }: { label?: string }) {
+export function Loading({ label = 'Loading…' }: { label?: string }) {
   return <p className="loading" role="status">{label}</p>
 }
 
@@ -35,7 +35,7 @@ export function LoadError({ message, retry }: { message: string; retry: () => vo
   return (
     <div className="note note-error" role="alert">
       <p>{message}</p>
-      <Button onClick={retry}>Thử lại</Button>
+      <Button onClick={retry}>Try again</Button>
     </div>
   )
 }
@@ -64,7 +64,7 @@ export function Modal({ title, children, onClose, locked }: {
     >
       <header className="modal-head">
         <h2 id={id}>{title}</h2>
-        <Button tone="quiet" onClick={onClose} disabled={locked} aria-label="Đóng hộp thoại">✕</Button>
+        <Button tone="quiet" onClick={onClose} disabled={locked} aria-label="Close dialog">✕</Button>
       </header>
       {children}
     </dialog>
@@ -80,9 +80,9 @@ export function Stepper({ value, max, onChange, label, min = 0 }: {
 }) {
   return (
     <div className="stepper" role="group" aria-label={label}>
-      <button type="button" onClick={() => onChange(value - 1)} disabled={value <= min} aria-label={`Bớt ${label}`}>−</button>
+      <button type="button" onClick={() => onChange(value - 1)} disabled={value <= min} aria-label={`Remove one ${label}`}>−</button>
       <output>{value}</output>
-      <button type="button" onClick={() => onChange(value + 1)} disabled={value >= max} aria-label={`Thêm ${label}`}>+</button>
+      <button type="button" onClick={() => onChange(value + 1)} disabled={value >= max} aria-label={`Add one ${label}`}>+</button>
     </div>
   )
 }
