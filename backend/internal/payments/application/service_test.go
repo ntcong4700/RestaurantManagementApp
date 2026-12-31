@@ -83,3 +83,31 @@ func TestPaymentServiceNormalizationAndRetention(t *testing.T) {
 		}
 	}
 }
+
+func TestRefundRequiresRootBeforeValidationAndStore(t *testing.T) {
+	for _, tt := range []struct {
+		auth fakeAuth
+		want error
+	}{
+		{fakeAuth{err: auth.ErrUnauthorized}, auth.ErrUnauthorized},
+		{fakeAuth{role: "staff"}, auth.ErrForbidden},
+		{fakeAuth{role: "root", mustChange: true}, auth.ErrPasswordChangeRequired},
+	} {
+		store := &fakeStore{}
+		service, err := NewService(tt.auth, token.Opaque{}, store, time.Now, 168*time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, createErr := service.CreateRefund(context.Background(), "", "bad", "", domain.RefundInput{})
+		_, listErr := service.ListRefunds(context.Background(), "", "bad", domain.Filter{})
+		accessErr := service.CheckRefundAccess(context.Background(), "")
+		for _, err := range []error{createErr, listErr, accessErr} {
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("expected %v, got %v", tt.want, err)
+			}
+		}
+		if store.called {
+			t.Fatal("non-root reached refund store")
+		}
+	}
+}

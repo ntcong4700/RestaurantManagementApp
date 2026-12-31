@@ -20,6 +20,9 @@ type PaymentUseCases interface {
 	CheckAccess(context.Context, string) error
 	Create(context.Context, string, string, string, domain.Input) (domain.Receipt, error)
 	List(context.Context, string, string, domain.Filter) (domain.Page, error)
+	CheckRefundAccess(context.Context, string) error
+	CreateRefund(context.Context, string, string, string, domain.RefundInput) (domain.RefundReceipt, error)
+	ListRefunds(context.Context, string, string, domain.Filter) (domain.RefundPage, error)
 }
 
 func WithPayments(payments PaymentUseCases) Option {
@@ -27,6 +30,8 @@ func WithPayments(payments PaymentUseCases) Option {
 	return func(r *chi.Mux) {
 		r.With(h.guard).Post("/api/v1/sessions/{id}/payments", h.create)
 		r.With(h.guard).Get("/api/v1/sessions/{id}/payments", h.list)
+		r.With(h.refundGuard).Post("/api/v1/payments/{id}/refunds", h.createRefund)
+		r.With(h.refundGuard).Get("/api/v1/payments/{id}/refunds", h.listRefunds)
 	}
 }
 

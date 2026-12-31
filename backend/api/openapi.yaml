@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Restaurant Management API
-  version: 0.8.0
+  version: 0.9.0
   description: |
-    Foundation, authentication, staff, menu, dining, order and manual payment API. Refund/report endpoints in plan.md are
+    Foundation, authentication, staff, menu, dining, order, manual payment and refund API. Report endpoints in plan.md are
     not exposed yet. Tokens are opaque bearer secrets returned in JSON, never
     cookies. Refresh rotates both tokens and invalidates the previous pair;
     refresh expiry is absolute, not extended by rotation. Readiness checks
@@ -12,6 +12,109 @@ info:
 servers:
   - url: /api/v1
 paths:
+  /payments/{id}/refunds:
+    post:
+      operationId: createManualRefund
+      summary: Root records a partial or full refund against original payment allocations
+      description: |
+        Manual record only; does not transfer money or contact a terminal.
+        Amounts use original payment allocation snapshot prices, not client amounts.
+        Refunds do not reopen dining debt or closed sessions, even when created before close.
+        Actor ID + concrete payment refund endpoint + case-sensitive key define idempotency scope.
+        Normalized UUIDs, sorted selections, trimmed reason and refund mode define payload equality.
+        Same key/payload returns the original 201 receipt; a changed valid payload returns
+        409 idempotency_conflict. Only successful responses are cached, in the same transaction
+        as refund, allocations and audit. Retention uses IDEMPOTENCY_RETENTION_HOURS,
+        default 168 hours, minimum 24. After expiry the key may represent a new operation.
+        Current root authorization is required even for cached responses.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9._:-]{1,128}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              oneOf:
+                - required: [refund_all]
+                  not: {required: [items]}
+                - required: [items]
+                  not: {required: [refund_all]}
+              properties:
+                reason:
+                  type: string
+                  description: Trimmed, 1–500 Unicode code points, no internal control characters
+                refund_all: {type: boolean, enum: [true]}
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  description: Distinct original payment allocation IDs; positive whole-unit quantities
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [payment_allocation_id, quantity]
+                    properties:
+                      payment_allocation_id: {type: string, format: uuid}
+                      quantity: {type: integer, format: int64, minimum: 1, maximum: 1000000}
+      responses:
+        "201":
+          description: Immutable refund and original remaining refundable capacity snapshot; same receipt on replay
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RefundReceipt"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/DiningForbidden"}
+        "404": {$ref: "#/components/responses/DiningNotFound"}
+        "409": {$ref: "#/components/responses/RefundConflict"}
+        "413": {$ref: "#/components/responses/PayloadTooLarge"}
+        "415": {$ref: "#/components/responses/UnsupportedMediaType"}
+        "500": {$ref: "#/components/responses/InternalError"}
+    get:
+      operationId: listPaymentRefunds
+      summary: Root reads refund history and current refundable capacity for a payment
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+        - in: query
+          name: limit
+          schema: {type: integer, default: 20, minimum: 1, maximum: 100}
+        - in: query
+          name: offset
+          schema: {type: integer, default: 0, minimum: 0, maximum: 10000}
+      responses:
+        "200":
+          description: Consistent count/page/capacity; refunds ordered by created_at then ID; allocations by payment_allocation_id
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, limit, offset, refundable]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/Refund"}
+                  total: {type: integer, format: int64}
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  refundable: {$ref: "#/components/schemas/RefundableBalance"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/DiningForbidden"}
+        "404": {$ref: "#/components/responses/DiningNotFound"}
+        "500": {$ref: "#/components/responses/InternalError"}
   /sessions/{id}/payments:
     post:
       operationId: createSplitPayment
@@ -429,7 +532,8 @@ paths:
         The table object reflects its current label/state, not a historical snapshot.
         At most 1000 lines/session, ordered by created_at/id. Payments are reflected
         through allocation totals; use GET /sessions/{id}/payments for paginated payment
-        history. Refund APIs are not implemented yet.
+        history. Root can read refund history via GET /payments/{id}/refunds.
+        Refunds do not change these dining quantities or totals.
       security:
         - bearerAuth: []
       parameters:
@@ -1106,6 +1210,11 @@ components:
         type: string
         format: uuid
   responses:
+    RefundConflict:
+      description: Requested refund exceeds unrefunded units, no units remain, or idempotency payload conflicts
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
     PaymentConflict:
       description: Closed/settled session, excessive units, or same active idempotency key with a different normalized payload
       content:
@@ -1344,6 +1453,62 @@ components:
                 type: string
                 enum: [ok]
   schemas:
+    RefundAllocation:
+      type: object
+      required: [id, payment_allocation_id, order_item_id, quantity, unit_price_cents, amount_cents]
+      properties:
+        id: {type: string, format: uuid}
+        payment_allocation_id: {type: string, format: uuid}
+        order_item_id: {type: string, format: uuid}
+        quantity: {type: integer, format: int64}
+        unit_price_cents: {type: integer, format: int64}
+        amount_cents: {type: integer, format: int64}
+    Refund:
+      type: object
+      required: [id, payment_id, session_id, collected_by, processed_by, reason, amount_cents, currency, created_at, allocations]
+      properties:
+        id: {type: string, format: uuid}
+        payment_id: {type: string, format: uuid}
+        session_id: {type: string, format: uuid}
+        collected_by: {type: string, format: uuid, description: Original payment collector, not refund processor}
+        processed_by: {type: string, format: uuid}
+        reason: {type: string}
+        amount_cents: {type: integer, format: int64}
+        currency: {type: string, enum: [EUR]}
+        created_at: {type: string, format: date-time}
+        allocations:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items: {$ref: "#/components/schemas/RefundAllocation"}
+    RefundableBalance:
+      type: object
+      description: Refund capacity, not dining debt. Creation receipts contain a historical snapshot; GET returns current capacity.
+      required: [quantity, amount_cents, currency, allocations]
+      properties:
+        quantity: {type: integer, format: int64}
+        amount_cents: {type: integer, format: int64}
+        currency: {type: string, enum: [EUR]}
+        allocations:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            required: [payment_allocation_id, order_item_id, unit_price_cents, paid_qty, refunded_qty, remaining_qty, remaining_cents]
+            properties:
+              payment_allocation_id: {type: string, format: uuid}
+              order_item_id: {type: string, format: uuid}
+              unit_price_cents: {type: integer, format: int64}
+              paid_qty: {type: integer, format: int64}
+              refunded_qty: {type: integer, format: int64}
+              remaining_qty: {type: integer, format: int64}
+              remaining_cents: {type: integer, format: int64}
+    RefundReceipt:
+      type: object
+      required: [refund, refundable]
+      properties:
+        refund: {$ref: "#/components/schemas/Refund"}
+        refundable: {$ref: "#/components/schemas/RefundableBalance"}
     PaymentAllocation:
       type: object
       required: [id, order_item_id, quantity, unit_price_cents, amount_cents]

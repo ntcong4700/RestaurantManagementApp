@@ -45,7 +45,7 @@ func databaseError(err error) error {
 	return domain.ErrUnavailable
 }
 
-func (s *Store) transaction(ctx context.Context, actor auth.Actor, now time.Time, fn func(pgx.Tx) error) error {
+func (s *Store) transaction(ctx context.Context, actor auth.Actor, now time.Time, rootOnly bool, fn func(pgx.Tx) error) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return domain.ErrUnavailable
@@ -55,7 +55,7 @@ func (s *Store) transaction(ctx context.Context, actor auth.Actor, now time.Time
 		defer cancel()
 		_ = tx.Rollback(cleanup)
 	}()
-	if err := platform.AuthorizeActor(ctx, tx, actor, now, false, false); err != nil {
+	if err := platform.AuthorizeActor(ctx, tx, actor, now, rootOnly, false); err != nil {
 		if errors.Is(err, auth.ErrUnavailable) {
 			return domain.ErrUnavailable
 		}
@@ -72,7 +72,7 @@ func (s *Store) transaction(ctx context.Context, actor auth.Actor, now time.Time
 
 // reserve serializes identical actor/endpoint/key operations before taking
 // business locks. A blocked INSERT is followed by a fresh row-lock statement.
-func reserve(ctx context.Context, tx pgx.Tx, actorID, endpoint, key string, hash []byte, retention time.Duration) (*domain.Receipt, error) {
+func reserve(ctx context.Context, tx pgx.Tx, actorID, endpoint, key string, hash []byte, retention time.Duration) (json.RawMessage, error) {
 	hours := int64(retention / time.Hour)
 	tag, err := tx.Exec(ctx, `INSERT INTO idempotency_keys (actor_id,endpoint,key,request_hash,expires_at)
 		VALUES ($1,$2,$3,$4,clock_timestamp()+$5*interval '1 hour')
@@ -91,7 +91,7 @@ func reserve(ctx context.Context, tx pgx.Tx, actorID, endpoint, key string, hash
 		return nil, databaseError(err)
 	}
 	if expired {
-		_, err := tx.Exec(ctx, `UPDATE idempotency_keys SET request_hash=$4,payment_id=NULL,response_status=NULL,response_body=NULL,
+		_, err := tx.Exec(ctx, `UPDATE idempotency_keys SET request_hash=$4,payment_id=NULL,refund_id=NULL,response_status=NULL,response_body=NULL,
 			created_at=clock_timestamp(),expires_at=clock_timestamp()+$5*interval '1 hour'
 			WHERE actor_id=$1 AND endpoint=$2 AND key=$3`, actorID, endpoint, key, hash, hours)
 		if err != nil {
@@ -102,16 +102,15 @@ func reserve(ctx context.Context, tx pgx.Tx, actorID, endpoint, key string, hash
 	if !bytes.Equal(oldHash, hash) {
 		return nil, domain.ErrIdempotencyConflict
 	}
-	var receipt domain.Receipt
-	if err := json.Unmarshal(body, &receipt); err != nil || receipt.Payment.ID == "" {
+	if !json.Valid(body) {
 		return nil, domain.ErrUnavailable
 	}
-	return &receipt, nil
+	return body, nil
 }
 
 func (s *Store) Create(ctx context.Context, actor auth.Actor, sessionID, key string, input domain.Input, now time.Time, retention time.Duration) (domain.Receipt, error) {
 	var receipt domain.Receipt
-	err := s.transaction(ctx, actor, now, func(tx pgx.Tx) error {
+	err := s.transaction(ctx, actor, now, false, func(tx pgx.Tx) error {
 		var err error
 		input, err = input.Normalize()
 		if err != nil || !domain.ValidKey(key) || retention < 24*time.Hour || retention > 8760*time.Hour {
@@ -127,7 +126,9 @@ func (s *Store) Create(ctx context.Context, actor auth.Actor, sessionID, key str
 			return err
 		}
 		if cached != nil {
-			receipt = *cached
+			if err := json.Unmarshal(cached, &receipt); err != nil || receipt.Payment.ID == "" {
+				return domain.ErrUnavailable
+			}
 			return nil
 		}
 		session, err := diningpostgres.LockSession(ctx, tx, sessionID, true)
@@ -184,7 +185,7 @@ func (s *Store) Create(ctx context.Context, actor auth.Actor, sessionID, key str
 
 func (s *Store) List(ctx context.Context, actor auth.Actor, sessionID string, filter domain.Filter, now time.Time) (domain.Page, error) {
 	page := domain.Page{Items: []domain.Payment{}, Limit: filter.Limit, Offset: filter.Offset}
-	err := s.transaction(ctx, actor, now, func(tx pgx.Tx) error {
+	err := s.transaction(ctx, actor, now, false, func(tx pgx.Tx) error {
 		if !filter.Valid() {
 			return domain.ErrInvalidInput
 		}

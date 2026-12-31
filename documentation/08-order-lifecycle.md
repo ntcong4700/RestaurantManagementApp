@@ -7,7 +7,7 @@ Chỉ root hủy phần chưa thanh toán, có lý do và actor. Root/staff đó
 explicit khi không còn đơn vị chưa giải quyết; không tự đóng sau hủy/thanh toán.
 
 Payment/split và idempotency đã có ở [phần 09](09-payment-split.md).
-Chưa có refund hoặc báo cáo. Migration 6 tạo
+Refund đã có ở [phần 10](10-refund-lifecycle.md); chưa có báo cáo. Migration 6 tạo
 ledger nền `payments`/`payment_allocations` để tính paid quantities và kiểm thử
 invariant trên dữ liệu thật; tạo schema không có nghĩa tính năng thanh toán đã xong.
 Không chèn payment hoặc đóng phiên qua SQL trên DB vận hành. Chưa dùng để bán hàng.
@@ -15,7 +15,7 @@ Không chèn payment hoặc đóng phiên qua SQL trên DB vận hành. Chưa d�
 ## Chạy và nâng cấp
 
 Theo README: export environment, `make migrate-up`, `make migrate-status`, `make run`.
-Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7]`; không auto-migrate khi startup.
+Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7, 8]`; không auto-migrate khi startup.
 Migration `00006_orders.sql` giữ nguyên users/auth/menu/bàn/phiên cũ.
 Phiên cũ chưa có món đọc thành `items: []`, totals 0, `payment_status: unpaid`.
 
@@ -147,4 +147,4 @@ kiểm tra local bổ sung.
 
 Files: `backend/internal/dining/{domain,application,adapters/postgres}/order*.go`,
 `backend/internal/transport/http/orders*.go`, `backend/migrations/00006_orders.sql`.
-Payment/split và race tests đã có ở phần 09; tiếp theo là refund và báo cáo.
+Payment/split có ở phần 09, refund ở phần 10; tiếp theo là báo cáo.
