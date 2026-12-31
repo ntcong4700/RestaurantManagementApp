@@ -32,3 +32,5 @@ jobs:
         working-directory: frontend
       - name: Browser E2E against the real server and PostgreSQL
         run: make test-frontend-e2e
+      - name: Same E2E against the full Docker stack (images are not pushed)
+        run: make test-docker

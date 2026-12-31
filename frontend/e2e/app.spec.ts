@@ -18,6 +18,9 @@ const noOverflow = async (page: Page) =>
 test('one evening: setup, order, split, lost response, cancel, close, refund, report', async ({ page, browser }) => {
   const problems: string[] = []
   page.on('pageerror', (error) => problems.push(error.message))
+  page.on('console', (message) => {
+    if (message.text().includes('Content Security Policy')) problems.push(message.text())
+  })
 
   await login(page, owner.username, 'definitely wrong password')
   await expect(page.getByRole('alert')).toContainText('Wrong username')

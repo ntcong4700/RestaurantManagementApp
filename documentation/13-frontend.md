@@ -76,7 +76,6 @@ CI chạy các bước này trong `.github/workflows/frontend.yml`.
 
 - API **chưa có danh sách phiên đã đóng**. Trang “Closed bills” chỉ nhớ 50 phiên gần
   nhất được đóng trên trình duyệt đó. Muốn tìm bill cũ từ máy khác cần thêm endpoint.
-- Chưa đóng gói để deploy: chưa có image/web server cho `frontend/dist`. Khi deploy cần
-  HTTPS và reverse proxy phục vụ giao diện và `/api` trên cùng tên miền.
+- Image nginx và Compose có ở [phần 14](14-docker.md); chưa có HTTPS.
 - Backend giới hạn đăng nhập theo IP kết nối; qua proxy, mọi thiết bị bị tính chung.
 - Chưa in hóa đơn, chưa dùng offline, chưa có chức năng đổi ngôn ngữ.

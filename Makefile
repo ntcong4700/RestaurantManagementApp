@@ -1,4 +1,4 @@
-.PHONY: run build test test-race vet fmt-check db-up db-down test-integration migrate-up migrate-status migrate-down image test-e2e test-release test-scripts container-up container-migrate container-down seed-dev frontend-install frontend-dev frontend-check test-frontend-e2e
+.PHONY: run build test test-race vet fmt-check db-up db-down test-integration migrate-up migrate-status migrate-down image test-e2e test-release test-scripts container-up container-migrate container-down seed-dev frontend-install frontend-dev frontend-check test-frontend-e2e docker-build docker-up docker-root docker-down docker-logs test-docker
 
 APP_IMAGE ?= restaurant-management:dev
 VCS_REF ?= working-tree
@@ -83,3 +83,30 @@ frontend-check:
 # Needs Docker, Go and: cd frontend && npx playwright install chromium
 test-frontend-e2e:
 	python3 scripts/frontend_e2e.py
+
+# Whole app in Docker: PostgreSQL, API and UI. Needs backend/.env.
+ROOT_USERNAME ?= owner
+COMPOSE_ALL = docker compose --env-file backend/.env -f compose.yaml -f compose.app.yaml
+
+docker-build:
+	$(COMPOSE_ALL) build app web
+
+# Order matters: the API only becomes ready after migrations.
+docker-up: docker-build
+	$(COMPOSE_ALL) up -d --wait postgres
+	$(COMPOSE_ALL) run --rm migrate up
+	$(COMPOSE_ALL) up -d --wait app web
+
+# First run only; asks for the password in the terminal.
+docker-root:
+	$(COMPOSE_ALL) run --rm admin bootstrap-root --username "$(ROOT_USERNAME)"
+
+# Keeps the database volume.
+docker-down:
+	$(COMPOSE_ALL) down
+
+docker-logs:
+	$(COMPOSE_ALL) logs -f app web
+
+test-docker:
+	python3 scripts/frontend_e2e.py --docker

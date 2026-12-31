@@ -18,6 +18,7 @@ tại, không phải danh sách tính năng dự kiến trong [`plan.md`](../pla
 | 11 — Revenue reports | [11-revenue-reports.md](11-revenue-reports.md) | Đã triển khai |
 | 12 — Release readiness/E2E/image/restore | [12-release-readiness.md](12-release-readiness.md) | Đã kiểm thử; chờ duyệt release |
 | 13 — Frontend React | [13-frontend.md](13-frontend.md) | Đã triển khai |
+| 14 — Docker toàn bộ app | [14-docker.md](14-docker.md) | Đã triển khai |
 
 Mỗi chức năng mới dùng branch riêng từ `dev`, có test và tài liệu tương ứng.
 Chỉ cập nhật mục “đã triển khai” sau khi kiểm thử phần đó. `main` chỉ nhận
