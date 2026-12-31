@@ -7,13 +7,14 @@ của từng line hoặc toàn bộ phần còn lại, và xem lịch sử payme
 Server tính integer EUR cents từ order snapshot; không nhận số tiền/giá từ client.
 
 **Đây chỉ là ghi nhận thủ công**, không charge terminal, không xác minh tiền đã vào
-tài khoản, không lưu dữ liệu thẻ. Chưa có refund, báo cáo, VAT/tip/discount hoặc
+tài khoản, không lưu dữ liệu thẻ. Refund root-only có ở [phần 10](10-refund-lifecycle.md).
+Chưa có báo cáo, VAT/tip/discount hoặc
 hóa đơn thuế; chưa khẳng định đáp ứng POS/thuế Đức. Không dùng MVP để vận hành thật.
 
 ## Cấu hình và migration
 
 Export environment như README, chạy `make migrate-up`, `make migrate-status`, `make run`.
-Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7]`; không auto-migrate khi startup.
+Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7, 8]`; không auto-migrate khi startup.
 Migration 7 thêm `idempotency_keys`, index và deferred constraint chống committed
 reservation thiếu receipt; không thay đổi payment/order/auth/menu/bàn hiện có.
 
@@ -74,7 +75,8 @@ thao tác gốc; sau replay có thể khác tình trạng hiện tại. GET sess
 
 Sau partial payment vẫn được gọi thêm món. Payment không tự close; nhân viên gửi
 `POST /sessions/{id}/close` với `{}` khi đủ điều kiện. Hủy không chiếm phần đã trả.
-Root/staff có quyền payment giống nhau; chỉ root hủy, refund chưa có.
+Root/staff có quyền payment giống nhau; chỉ root hủy/hoàn (phần 10).
+Refund không giảm dining paid quantities hoặc rewrite payment receipt gốc.
 
 ### GET `/sessions/{id}/payments`
 
@@ -165,9 +167,9 @@ payment/cancel, payment/close. Migration 6→7/down/up giữ ledger/order cũ.
 root qua PTY kín, staff onboarding, split/snapshots/pay-all/history/close. Receipt gốc
 được replay sau close và sau restart process. HTTP đồng thời cùng key trả cùng một
 receipt; root/staff khác key tranh phần cuối nhận một `201`/một `409`. Token revoked
-không replay được; refund API chưa mount. SIGTERM sạch, logs không chứa password,
+không replay được; khi đó refund API chưa mount. SIGTERM sạch, logs không chứa password,
 token hoặc idempotency key. CI chạy Go tests; binary/PTY smoke là kiểm tra local bổ sung.
 
 Files chính: `backend/internal/payments/{domain,application,adapters/postgres}/`,
 `backend/internal/transport/http/payments*.go`, `backend/migrations/00007_payment_idempotency.sql`.
-Tiếp theo: root-only refund có idempotency, rồi báo cáo Europe/Berlin theo plan.
+Refund có ở phần 10; tiếp theo là báo cáo Europe/Berlin theo plan.

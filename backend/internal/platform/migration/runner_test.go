@@ -2,6 +2,7 @@ package migration
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	payment "restaurant-management-app/internal/payments/domain"
 	"restaurant-management-app/internal/testutil"
 	"restaurant-management-app/migrations"
 )
@@ -304,7 +306,7 @@ func TestOrderMigrationPreservesDiningMenuAndAuth(t *testing.T) {
 			t.Fatal("order migration changed existing dining/menu/auth data")
 		}
 	}
-	if err := runner.Up(ctx); err != nil {
+	if _, err := runner.provider.UpTo(ctx, 6); err != nil {
 		t.Fatal(err)
 	}
 	check()
@@ -312,7 +314,7 @@ func TestOrderMigrationPreservesDiningMenuAndAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	check()
-	if err := runner.Up(ctx); err != nil {
+	if _, err := runner.provider.UpTo(ctx, 6); err != nil {
 		t.Fatal(err)
 	}
 	check()
@@ -368,7 +370,7 @@ func TestPaymentMigrationPreservesOrderAndLedger(t *testing.T) {
 			t.Fatal("payment idempotency migration changed existing order/ledger/auth data")
 		}
 	}
-	if err := runner.Up(ctx); err != nil {
+	if _, err := runner.provider.UpTo(ctx, 7); err != nil {
 		t.Fatal(err)
 	}
 	check()
@@ -376,7 +378,108 @@ func TestPaymentMigrationPreservesOrderAndLedger(t *testing.T) {
 		t.Fatal(err)
 	}
 	check()
-	if err := runner.Up(ctx); err != nil {
+	if _, err := runner.provider.UpTo(ctx, 7); err != nil {
+		t.Fatal(err)
+	}
+	check()
+}
+
+func TestRefundMigrationPreservesPaymentReceiptsAndLedger(t *testing.T) {
+	pool, dsn := testutil.Postgres(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	runner, err := New(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runner.Close()
+	if _, err := runner.provider.UpTo(ctx, 7); err != nil {
+		t.Fatal(err)
+	}
+	userID, tableID, sessionID, categoryID, itemID, lineID, paymentID, allocationID := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	receipt := payment.Receipt{Payment: payment.Payment{ID: paymentID, SessionID: sessionID, CollectedBy: userID, Method: "cash",
+		AmountCents: 1299, Currency: "EUR", CreatedAt: now, Allocations: []payment.Allocation{{ID: allocationID, OrderItemID: lineID, Quantity: 1, UnitPriceCents: 1299, AmountCents: 1299}}},
+		Remaining: payment.Balance{Quantity: 2, AmountCents: 2598, Currency: "EUR", PaymentStatus: "partially_paid"}}
+	body, err := json.Marshal(receipt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	for _, query := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO users (id,username,password_hash,role) VALUES ($1,'existing_owner','existing-hash','root')`, []any{userID}},
+		{`INSERT INTO menu_categories (id,name) VALUES ($1,'Food')`, []any{categoryID}},
+		{`INSERT INTO menu_items (id,category_id,menu_number,name,price_cents) VALUES ($1,$2,'01','Existing',1299)`, []any{itemID, categoryID}},
+		{`INSERT INTO restaurant_tables (id,number) VALUES ($1,'T1')`, []any{tableID}},
+		{`INSERT INTO dining_sessions (id,table_id,opened_by) VALUES ($1,$2,$3)`, []any{sessionID, tableID, userID}},
+		{`INSERT INTO order_items (id,session_id,menu_item_id,menu_number_snapshot,name_snapshot,unit_price_cents,currency,ordered_qty,created_by)
+			VALUES ($1,$2,$3,'01','Existing',1299,'EUR',3,$4)`, []any{lineID, sessionID, itemID, userID}},
+		{`INSERT INTO payments (id,session_id,collected_by,method,amount_cents) VALUES ($1,$2,$3,'cash',1299)`, []any{paymentID, sessionID, userID}},
+		{`INSERT INTO payment_allocations (id,payment_id,order_item_id,quantity,unit_price_cents,amount_cents) VALUES ($1,$2,$3,1,1299,1299)`, []any{allocationID, paymentID, lineID}},
+		{`INSERT INTO idempotency_keys (actor_id,endpoint,key,request_hash,payment_id,response_status,response_body,expires_at)
+			VALUES ($1,'existing-endpoint','existing-key',$2,$3,201,$4::jsonb,clock_timestamp()+interval '168 hours')`, []any{userID, make([]byte, 32), paymentID, string(body)}},
+	} {
+		if _, err := tx.Exec(ctx, query.sql, query.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check := func() {
+		t.Helper()
+		var count int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM idempotency_keys k JOIN payments p ON p.id=k.payment_id
+			JOIN payment_allocations a ON a.payment_id=p.id JOIN order_items o ON o.id=a.order_item_id
+			JOIN users u ON u.id=p.collected_by
+			WHERE k.key='existing-key' AND k.response_body=$1::jsonb AND k.response_status=201
+			AND p.amount_cents=1299 AND a.quantity=1 AND o.ordered_qty=3 AND u.password_hash='existing-hash'`,
+			string(body)).Scan(&count); err != nil || count != 1 {
+			t.Fatal("refund migration changed existing payment receipt/ledger/auth data")
+		}
+	}
+	if _, err := runner.provider.UpTo(ctx, 8); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	refundID := uuid.NewString()
+	tx, err = pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	for _, query := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO refunds (id,payment_id,processed_by,reason,amount_cents) VALUES ($1,$2,$3,'Existing refund',1299)`, []any{refundID, paymentID, userID}},
+		{`INSERT INTO refund_allocations (id,refund_id,payment_allocation_id,quantity,amount_cents) VALUES ($1,$2,$3,1,1299)`, []any{uuid.NewString(), refundID, allocationID}},
+		{`INSERT INTO idempotency_keys (actor_id,endpoint,key,request_hash,refund_id,response_status,response_body,expires_at)
+			VALUES ($1,'refund-endpoint','refund-key',$2,$3,201,'{}',clock_timestamp()+interval '168 hours')`, []any{userID, make([]byte, 32), refundID}},
+	} {
+		if _, err := tx.Exec(ctx, query.sql, query.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.Down(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	var count int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM idempotency_keys WHERE key='refund-key'").Scan(&count); err != nil || count != 0 {
+		t.Fatal("refund rollback retained invalid refund cache")
+	}
+	if _, err := runner.provider.UpTo(ctx, 8); err != nil {
 		t.Fatal(err)
 	}
 	check()

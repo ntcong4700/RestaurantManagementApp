@@ -16,11 +16,12 @@ quy định POS/thuế tại Đức.
 - [x] Bàn + mở phiên, availability suy ra, một phiên mở/bàn và metadata phiên.
 - [x] Order, snapshot giá, hủy phần chưa trả và đóng phiên có điều kiện.
 - [x] Payment/split thủ công, idempotency và locking.
-- [ ] Refund và báo cáo theo Europe/Berlin.
+- [x] Refund root-only theo allocation, idempotency và ledger bất biến.
+- [ ] Báo cáo theo Europe/Berlin.
 - [ ] E2E, image, backup/restore và chuẩn bị release.
 
 **Hiện mở health, auth, staff, menu, bàn/phiên, order/close và payment/split API**;
-chưa có API refund/report. Code Gin/GORM cũ trong `cmd/config`,
+refund root-only đã có; chưa có API report. Code Gin/GORM cũ trong `cmd/config`,
 `internal/{controller,models,router,service}` được giữ để đối chiếu, nhưng
 không được nối vào entrypoint mới vì chưa có phân quyền và chưa đáp ứng plan.
 Không dùng `backend/docker-compose.yml` cũ cho runtime mới.
@@ -39,6 +40,7 @@ Xem [documentation/README.md](documentation/README.md):
 7. [Dining tables/sessions](documentation/07-dining-tables-sessions.md).
 8. [Order lifecycle](documentation/08-order-lifecycle.md).
 9. [Payment/split](documentation/09-payment-split.md).
+10. [Refund lifecycle](documentation/10-refund-lifecycle.md).
 
 Tài liệu mô tả phần đã chạy/test được và giới hạn hiện tại, không đánh dấu schema
 là API đã hoàn thành.
@@ -87,7 +89,7 @@ server tạo. `SIGINT`/`SIGTERM` chờ request đang chạy tối đa 10 giây r
 | `HTTP_ADDR` | `:8080` | Địa chỉ HTTP; local nên đặt `127.0.0.1:8080` |
 | `LOG_LEVEL` | `INFO` | Mức slog, ví dụ DEBUG/INFO/WARN/ERROR |
 | `TEST_DATABASE_URL` | Không có | Database test riêng để bật integration test |
-| `IDEMPOTENCY_RETENTION_HOURS` | `168` | Cửa sổ retry payment, 24–8760 giờ; expiry có thể cho phép thao tác mới |
+| `IDEMPOTENCY_RETENTION_HOURS` | `168` | Cửa sổ retry payment/refund, 24–8760 giờ; expiry có thể cho phép thao tác mới |
 | `ARGON2_MEMORY_KIB`, `ARGON2_ITERATIONS`, `ARGON2_PARALLELISM` | `65536`, `3`, `2` | Password adapter của admin CLI và server; xem phần 03/04 |
 
 Pool tối đa 10 kết nối; connect timeout 2 giây. HTTP giới hạn body 1 MiB,
@@ -108,7 +110,7 @@ make build
 Integration test chạy với PostgreSQL thật: migrations từ trống/nâng cấp/rollback,
 concurrent migrators, schema constraints, CLI, readiness, auth/session lifecycle,
 staff/RBAC, menu/search, bàn/mở phiên đồng thời, order snapshot, hủy/đóng, payment/split,
-idempotency, rollback và races thanh toán. Local không có
+idempotency, refund root-only, rollback và races thanh toán/hoàn. Local không có
 `TEST_DATABASE_URL` sẽ skip DB tests; CI
 luôn cấp PostgreSQL service riêng và chạy test với race detector:
 
@@ -195,7 +197,7 @@ Root/staff đã đổi password tạm dùng `GET /api/v1/tables`,
 `POST /api/v1/tables/{id}/sessions` với body `{}`, và `GET /api/v1/sessions/{id}`.
 Availability không nhập trực tiếp; DB bảo vệ tối đa một phiên mở/bàn.
 
-Migration 5 thêm bàn/phiên; binary hiện tại yêu cầu migrations 1–7, không reset auth/menu.
+Migration 5 thêm bàn/phiên; binary hiện tại yêu cầu migrations 1–8, không reset auth/menu.
 Xem [documentation/07-dining-tables-sessions.md](documentation/07-dining-tables-sessions.md).
 
 ## Order và đóng phiên
@@ -225,6 +227,18 @@ khác trả `409`. Cửa sổ mặc định 7 ngày; sau expiry key có thể l�
 Không đổi key/user khi chưa biết kết quả. Migration 7 thêm cache DB, không đổi ledger;
 down 7 mất khả năng deduplication cũ. Hướng dẫn/curl và giới hạn:
 [documentation/09-payment-split.md](documentation/09-payment-split.md).
+
+## Hoàn tiền root-only
+
+Root dùng `POST /api/v1/payments/{id}/refunds` với `Idempotency-Key` và body
+`{"reason":"Khách trả món","items":[{"payment_allocation_id":"<uuid>","quantity":1}]}`,
+hoặc `{"reason":"Hoàn phần còn lại","refund_all":true}`. GET cùng endpoint trả lịch sử
+và capacity còn hoàn được, chỉ root. Server tính cents từ snapshot allocation gốc.
+
+Hoàn chỉ ghi nhận thủ công, không chuyển tiền. Không reopen nợ món/phiên/bàn; có thể
+hoàn sau close hoặc khi collector đã disabled. Payment/allocations cũ giữ nguyên.
+Migration 8 giữ payment cache/ledger; down 8 xóa refund history/cache, cần backup/review.
+Hướng dẫn và giới hạn: [documentation/10-refund-lifecycle.md](documentation/10-refund-lifecycle.md).
 
 ## Quy trình Git
 

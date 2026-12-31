@@ -15,7 +15,7 @@ khi client gọi order sau đó; use case order kiểm tra lại trong transacti
 
 Export environment như README, chạy `make migrate-up`, kiểm tra
 `make migrate-status` rồi `make run`. Phần menu dùng schema đến version 4;
-binary hiện tại còn yêu cầu versions 5–7 cho dining/order/payment ở phần 07–09.
+binary hiện tại còn yêu cầu versions 5–8 cho dining/order/payment/refund ở phần 07–10.
 
 Migration `00004_menu.sql` tạo `menu_categories`, `menu_items`, các constraints,
 indexes và triggers giữ số món/lịch sử. Không sửa migration cũ, không seed menu
@@ -188,5 +188,5 @@ smoke là kiểm tra local bổ sung.
 ## Giới hạn và phần tiếp theo
 
 Order/snapshot giá, kiểm tra active khi ghi order và close đã có ở phần 08.
-Payment/split có ở phần 09. Chưa có refund/report, frontend hoặc release POS.
+Payment/split có ở phần 09, refund ở phần 10. Chưa có report, frontend hoặc release POS.
 Không mở lại API Gin/GORM legacy.

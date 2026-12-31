@@ -13,7 +13,7 @@ Không dùng bản hiện tại để vận hành bán hàng thật.
 ## Chạy và nâng cấp
 
 Export environment như README, chạy `make migrate-up`, kiểm tra status rồi
-`make run`. Binary hiện tại yêu cầu schema versions `[1, 2, 3, 4, 5, 6, 7]`.
+`make run`. Binary hiện tại yêu cầu schema versions `[1, 2, 3, 4, 5, 6, 7, 8]`.
 
 Migration `00005_dining.sql` thêm `restaurant_tables`, `dining_sessions`, indexes
 và triggers giữ invariant/lịch sử. Không reset user, revoke auth sessions hoặc
@@ -195,5 +195,5 @@ CI chạy Go tests; binary/PTY smoke là kiểm tra local bổ sung.
 
 ## Phần tiếp theo
 
-Order/close đã có ở phần 08, payment/split ở phần 09; tiếp theo là refund và report theo plan.
+Order/close ở phần 08, payment/split ở phần 09, refund ở phần 10; tiếp theo là report.
 Chưa có frontend hoặc bản release dùng để bán hàng.
