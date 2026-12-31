@@ -52,6 +52,8 @@ là HTTP không mã hóa, chỉ dùng với dữ liệu thử.
 - **Thu tiền** luôn gửi đúng các dòng và số lượng đang hiện, không dùng `pay_all`, để món
   người khác vừa thêm không bị thu ngoài ý muốn. Tối đa 100 dòng mỗi lần theo backend.
 - **Món có size:** bấm món hoặc gõ số rồi Enter sẽ hiện bảng chọn size; Enter lần nữa lấy size đầu.
+- **Ghi chú:** bấm “+ Note” ở món chưa gửi. Món có ghi chú đứng dòng riêng, nên gọi thêm cùng món sẽ
+  tạo dòng mới không ghi chú. Ghi chú hiện trên bill và khi chọn món để thu tiền.
 - **Gửi món** chưa có idempotency ở API. Dòng bị mất phản hồi được đánh dấu để nhân viên
   đối chiếu hóa đơn; ứng dụng không tự gửi lại.
 - **Token** lưu trong `sessionStorage` của tab: tải lại trang vẫn đăng nhập, đóng tab thì
@@ -62,7 +64,7 @@ là HTTP không mã hóa, chỉ dùng với dữ liệu thử.
 ## Giao diện
 
 Đỏ sơn mài và vàng cho thương hiệu, xanh ngọc cho nút hành động, đỏ tươi chỉ dùng cho xóa/hủy/hoàn
-tiền. Màu nằm trong `:root` của `src/styles.css`; mỗi danh mục có một trong bốn màu (`data-tone`).
+tiền. Không dùng đường viền: các khối tách nhau bằng màu nền và bóng mềm. Màu nằm trong `:root` của `src/styles.css`; mỗi danh mục có một trong bốn màu (`data-tone`).
 Tiêu đề dùng Playfair Display, chữ thường Be Vietnam Pro, cả hai có đủ dấu tiếng Việt và tự host.
 Hình tô phở ở `src/Bowl.tsx`; hơi nước đứng yên khi máy bật giảm chuyển động.
 

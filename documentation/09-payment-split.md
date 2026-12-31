@@ -14,7 +14,7 @@ hóa đơn thuế; chưa khẳng định đáp ứng POS/thuế Đức. Không d
 ## Cấu hình và migration
 
 Export environment như README, chạy `make migrate-up`, `make migrate-status`, `make run`.
-Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]`; không auto-migrate khi startup.
+Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]`; không auto-migrate khi startup.
 Migration 7 thêm `idempotency_keys`, index và deferred constraint chống committed
 reservation thiếu receipt; không thay đổi payment/order/auth/menu/bàn hiện có.
 

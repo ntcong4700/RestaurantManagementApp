@@ -18,7 +18,7 @@ order mới theo workflow phù hợp, không sửa payment/allocations/order cũ
 ## Chạy và nâng cấp
 
 Theo README: export environment, `make migrate-up`, `make migrate-status`, `make run`.
-Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]`; không auto-migrate khi startup.
+Binary yêu cầu versions `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]`; không auto-migrate khi startup.
 Migration `00008_refunds.sql` thêm refunds/allocations, guards và mở rộng cache
 idempotency để tham chiếu đúng một payment hoặc refund. Giữ nguyên auth/menu/bàn,
 order, payment, allocations và payment receipt cache đã có.

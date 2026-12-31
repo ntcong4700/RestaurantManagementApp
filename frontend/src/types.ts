@@ -30,6 +30,7 @@ export type OrderItem = {
   id: string
   menu_number_snapshot: string
   name_snapshot: string
+  note: string
   unit_price_cents: number
   ordered_qty: number
   cancelled_qty: number

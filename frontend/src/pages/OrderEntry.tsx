@@ -115,16 +115,31 @@ export function OrderEntry({ sessionId, onChanged }: { sessionId: string; onChan
           <ul>
             {draft.map((line, index) => (
               <li key={`${line.id}-${line.size ?? ''}-${index}`}>
-                <span><strong>{line.name}</strong> <small>{money(line.price * line.quantity)}</small></span>
+                <span>
+                  <strong>{line.name}</strong> <small>{money(line.price * line.quantity)}</small>
+                  {line.unsure && line.note && <small className="wish">{line.note}</small>}
+                </span>
                 {line.unsure && !busy ? (
                   <span className="actions">
                     <Button onClick={() => replace(line, null)}>On the bill, remove this</Button>
                     <Button onClick={() => replace(line, { ...line, unsure: false })}>Not there, keep it</Button>
                   </span>
                 ) : (
-                  <fieldset disabled={busy}>
+                  <fieldset disabled={busy} className="actions">
+                    {line.note === undefined && (
+                      <Button tone="quiet" onClick={() => replace(line, { ...line, note: '' })} aria-label={`Add a note to ${line.name}`}>+ Note</Button>
+                    )}
                     <Stepper label={line.name} value={line.quantity} max={999} onChange={(value) => replace(line, value === 0 ? null : { ...line, quantity: value })} />
                   </fieldset>
+                )}
+                {line.note !== undefined && !line.unsure && (
+                  <input
+                    className="note-input" aria-label={`Note for ${line.name}`} placeholder="Guest’s wish, e.g. no onions, extra spicy" maxLength={200}
+                    value={line.note} autoFocus={line.note === ''} disabled={busy} enterKeyHint="done"
+                    onChange={(event) => replace(line, { ...line, note: event.target.value })}
+                    onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+                    onBlur={() => { if (!line.note?.trim()) replace(line, { ...line, note: undefined }) }}
+                  />
                 )}
               </li>
             ))}
