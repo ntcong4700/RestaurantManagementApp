@@ -1,0 +1,46 @@
+name: Frontend
+
+on:
+  push:
+    branches: [main, dev, "feat/**", "fix/**"]
+  pull_request:
+    branches: [main, dev]
+  workflow_call: # reused by deploy.yml
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.5"
+          cache-dependency-path: backend/go.sum
+      - run: make frontend-install
+      - run: make frontend-check
+      - run: npm audit --audit-level=high
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Browser E2E against the real server and PostgreSQL
+        run: make test-frontend-e2e
+      - name: Same E2E against the full Docker stack (images are not pushed)
+        run: make test-docker
+      - name: Server deployment with HTTPS, device limits, backup and restore
+        run: make test-prod
+  deploy-rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Deploy, fail, return and roll back on a pretend server
+        run: make test-deploy

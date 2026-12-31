@@ -1,0 +1,65 @@
+name: Backend
+
+on:
+  push:
+    branches: [main, dev, "feat/**", "fix/**"]
+  pull_request:
+    branches: [main, dev]
+  workflow_call: # reused by deploy.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: restaurant_test
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: restaurant_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U restaurant_test -d restaurant_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://restaurant_test:ci-only-password@localhost:5432/restaurant_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.5"
+          cache-dependency-path: backend/go.sum
+      - name: Check formatting
+        run: test -z "$(gofmt -l cmd internal migrations tests)"
+      - run: go mod download
+      - run: go mod verify
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - run: go build -o /dev/null ./cmd/server
+      - run: go build -o /dev/null ./cmd/migrate
+      - run: go build -o /dev/null ./cmd/admin
+      - run: go build -o /dev/null ./cmd/healthcheck
+      - name: Script tests and shell syntax
+        working-directory: .
+        run: make test-scripts
+      - name: Reachable vulnerability scan of shipped entrypoints
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./cmd/server ./cmd/admin ./cmd/migrate ./cmd/healthcheck
+  container-restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build non-root runtime image (no push)
+        run: docker build --build-arg VCS_REF="${{ github.sha }}" -f backend/Dockerfile -t restaurant-management:ci .
+      - name: Container E2E and encrypted backup/restore
+        run: python3 scripts/release_smoke.py --image restaurant-management:ci

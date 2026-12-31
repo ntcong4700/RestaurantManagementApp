@@ -27,6 +27,9 @@ go.work.sum
 
 # env file
 .env
+.env.production
+/deploy.log
+/.deploy.lock
 
 # Editor/IDE
 # .idea/
@@ -34,3 +37,8 @@ go.work.sum
 
 .idea
 /data
+/backups/
+/.release-artifacts/
+*.dump
+*.dump.gpg
+__pycache__/
